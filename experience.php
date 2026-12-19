@@ -25,7 +25,6 @@ require __DIR__ . '/includes/header.php';
                                         <a href="https://nloqmanhn05.github.io/zoey/" class="project-card"
                                             target="_blank" rel="noopener noreferrer">
                                             <div class="project-thumb project-thumb-wide">
-                                                <img src="assets/projects/zoey.png" alt="Zoey AI — Your Elective Advisor Chatbot" />
                                                 <video src="assets/projects/zoey.mp4" autoplay loop muted playsinline
                                                     preload="metadata"></video>
                                                 <div class="project-overlay">

@@ -5,6 +5,15 @@ $pricingNavLabel = 'Services';
 
 $catalog = require __DIR__ . '/includes/packages.php';
 $packages = $catalog['packages'];
+try {
+    require_once __DIR__ . '/includes/db.php';
+    $dbPackages = get_db_plans(get_db_connection());
+    if ($dbPackages !== []) {
+        $packages = $dbPackages;
+    }
+} catch (Throwable $e) {
+    // Fallback to static catalog if DB is unavailable
+}
 $terms = $catalog['terms'];
 $monthlyFeeNote = $catalog['monthly_fee_note'];
 
@@ -58,8 +67,8 @@ require __DIR__ . '/includes/header.php';
                                     <?php foreach ($packages as $pkg): ?>
                                         <td<?= $pkg['popular'] ? ' class="is-popular"' : '' ?>>
                                             <div class="plan-delivery">
-                                                <i class="bi bi-clock" aria-hidden="true"></i>
-                                                <span>Delivery: <?= pe($pkg['delivery']) ?></span>
+                                                <i class="bi bi-cpu" aria-hidden="true"></i>
+                                                <span><?= pe($pkg['tokens']) ?></span>
                                             </div>
                                         </td>
                                     <?php endforeach; ?>
@@ -92,20 +101,6 @@ require __DIR__ . '/includes/header.php';
                             class="btn btn-solid guarantee-download-btn">
                             <span>Download full price list (PDF)</span>
                         </a>
-                    </div>
-
-                    <p class="plan-footnote"><?= pe($monthlyFeeNote) ?></p>
-
-                    <div class="terms-strip" aria-label="Terms at a glance">
-                        <?php foreach ($terms as $term): ?>
-                            <div class="terms-item">
-                                <i class="bi <?= pe($term['icon']) ?>" aria-hidden="true"></i>
-                                <div>
-                                    <div class="terms-label"><?= pe($term['label']) ?></div>
-                                    <p class="terms-text"><?= pe($term['text']) ?></p>
-                                </div>
-                            </div>
-                        <?php endforeach; ?>
                     </div>
                 </div>
             </section>

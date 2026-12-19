@@ -101,7 +101,7 @@ $navPackages = $navCatalog['packages'] ?? [];
           </li>
 
           <li class="nav-menu-item">
-            <a href="assets/pdf/pricing.pdf" target="_blank" rel="noopener noreferrer" class="nav-link">Catalog</a>
+            <a href="signin.php" class="nav-link nav-login-btn">Log in</a>
           </li>
         </ul>
       </nav>

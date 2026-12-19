@@ -18,6 +18,7 @@ return [
             'best_for'      => 'One-off fixes, landing pages and small scripts',
             'description'   => 'Fast, on-demand custom scripts, bug fixes, landing pages, or small feature builds tailored to your request.',
             'delivery'      => '3-5 working days',
+            'tokens'        => 'Project: No tokens',
             'features'      => [
                 'Custom web pages, scripts & automation helpers',
                 'API integrations, form handlers & UI fixes',
@@ -27,7 +28,7 @@ return [
             'popular'       => false,
             'buyable'       => true,
             'cta_label'     => 'Choose Starter',
-            'cta_href'      => 'payment.php?package=starter',
+            'cta_href'      => 'src/user module/billing.php?package=starter',
         ],
         'plus' => [
             'name'          => 'Plus',
@@ -38,6 +39,7 @@ return [
             'best_for'      => 'Answering WhatsApp customers 24/7 or extracting invoices',
             'description'   => 'A production-ready AI agent for Customer Support (24/7 WhatsApp/Web), Invoice & Document Extraction, or Sales Follow-up.',
             'delivery'      => 'About 2 weeks',
+            'tokens'        => '1,000 tokens / month',
             'features'      => [
                 '1 dedicated agent (Support, Invoice or Sales)',
                 'Claude, Gemini & GPT routing per task',
@@ -47,7 +49,7 @@ return [
             'popular'       => false,
             'buyable'       => true,
             'cta_label'     => 'Choose Plus',
-            'cta_href'      => 'payment.php?package=plus',
+            'cta_href'      => 'src/user module/billing.php?package=plus',
         ],
         'premium' => [
             'name'          => 'Premium',
@@ -58,6 +60,7 @@ return [
             'best_for'      => 'An assistant that knows your SOPs and automates 2 workflows',
             'description'   => 'A ready-to-deploy AI solution that automates everyday business tasks, answers company-specific questions and improves operational efficiency.',
             'delivery'      => '3-4 weeks',
+            'tokens'        => '5,000 tokens / month',
             'features'      => [
                 'AI trained on your company documents and SOPs',
                 'One personalised agent for a specific business function',
@@ -68,7 +71,7 @@ return [
             'popular'       => true,
             'buyable'       => true,
             'cta_label'     => 'Choose Premium',
-            'cta_href'      => 'payment.php?package=premium',
+            'cta_href'      => 'src/user module/billing.php?package=premium',
         ],
         'custom' => [
             'name'          => 'Custom',
@@ -79,6 +82,7 @@ return [
             'best_for'      => 'Complex automation across several systems',
             'description'   => 'Multi-agent workflows custom-engineered around your proprietary rules, internal databases, and APIs.',
             'delivery'      => 'Scoped on a call',
+            'tokens'        => '10,000 tokens / month',
             'features'      => [
                 'Multi-step autonomous agent orchestration',
                 'Custom ERP, SQL & internal API tool calls',
@@ -88,7 +92,7 @@ return [
             'popular'       => false,
             'buyable'       => false,
             'cta_label'     => 'Book a call',
-            'cta_href'      => 'payment.php?package=custom',
+            'cta_href'      => 'src/user module/billing.php?package=custom',
         ],
     ],
 

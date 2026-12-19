@@ -27,6 +27,7 @@ $logoHref = $isHome ? '#top' : 'index.php';
             <h4 class="footer-col-title">Reference</h4>
             <ul class="footer-list">
               <li><a href="https://x.ai/company" target="_blank" rel="noopener noreferrer" class="footer-link">x.ai</a>
+              <li><a href="https://one.google.com/intl/en_my/about/" target="_blank" rel="noopener noreferrer" class="footer-link">Google One</a>
               </li>
             </ul>
           </div>
