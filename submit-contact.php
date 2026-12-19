@@ -27,17 +27,42 @@ if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 }
 
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/auth.php';
 
 try {
     $pdo = get_db_connection();
+    start_secure_session();
+    $sessionUser = current_user();
+    $userId = null;
+    if ($sessionUser !== null && !empty($sessionUser['id'])) {
+        $userId = (int) $sessionUser['id'];
+    } else {
+        $uStmt = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1');
+        $uStmt->execute([$email]);
+        $foundUser = $uStmt->fetchColumn();
+        if ($foundUser !== false) {
+            $userId = (int) $foundUser;
+        }
+    }
+
+    $planKey = null;
+    $pStmt = $pdo->prepare('SELECT plan_key FROM plans WHERE LOWER(plan_key) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1');
+    $pStmt->execute([$plan, $plan]);
+    $foundPlan = $pStmt->fetchColumn();
+    if ($foundPlan !== false) {
+        $planKey = (string) $foundPlan;
+    }
+
     $stmt = $pdo->prepare(
-        'INSERT INTO inquiries (name, email, company, plan, meeting_date, meeting_time)
-         VALUES (:name, :email, :company, :plan, :meeting_date, :meeting_time)'
+        'INSERT INTO inquiries (user_id, name, email, company, plan_key, plan, meeting_date, meeting_time)
+         VALUES (:user_id, :name, :email, :company, :plan_key, :plan, :meeting_date, :meeting_time)'
     );
     $stmt->execute([
+        ':user_id' => $userId,
         ':name' => $name,
         ':email' => $email,
         ':company' => $company,
+        ':plan_key' => $planKey,
         ':plan' => $plan,
         ':meeting_date' => $meetingDate,
         ':meeting_time' => $meetingTime,

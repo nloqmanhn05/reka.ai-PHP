@@ -11,7 +11,14 @@ CREATE TABLE IF NOT EXISTS `user_agents` (
   `status` ENUM('live', 'building', 'terminated') NOT NULL DEFAULT 'live',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_user_agents_user_id` (`user_id`),
-  INDEX `idx_user_agents_status` (`status`)
+  INDEX `idx_user_agents_plan_key` (`plan_key`),
+  INDEX `idx_user_agents_status` (`status`),
+  CONSTRAINT `fk_user_agents_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users`(`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_user_agents_plan`
+    FOREIGN KEY (`plan_key`) REFERENCES `plans`(`plan_key`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO `user_agents` (`id`, `user_id`, `plan_key`, `agent_name`, `tier_label`, `next_billing`, `billing_note`, `api_used`, `api_limit`, `status`) VALUES

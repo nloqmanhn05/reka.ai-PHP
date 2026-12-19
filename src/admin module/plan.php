@@ -7,6 +7,7 @@ require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('admin');
 $pdo = get_db_connection();
+$planError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
@@ -68,11 +69,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'delete_plan') {
         $planId = (int) ($_POST['plan_id'] ?? 0);
         if ($planId > 0) {
-            $stmt = $pdo->prepare('DELETE FROM plans WHERE id = ?');
-            $stmt->execute([$planId]);
+            try {
+                $stmt = $pdo->prepare('DELETE FROM plans WHERE id = ?');
+                $stmt->execute([$planId]);
+                header('Location: plan.php');
+                exit;
+            } catch (PDOException $e) {
+                $planError = 'This plan cannot be deleted because it is linked to existing orders or active agents.';
+            }
+        } else {
+            header('Location: plan.php');
+            exit;
         }
-        header('Location: plan.php');
-        exit;
     }
 }
 
@@ -134,6 +142,10 @@ function ple(string $value): string
             <i class="bi bi-tags-fill" aria-hidden="true"></i>
             <span class="dash-nav-label">Plans</span>
           </a>
+          <a href="inquiry.php" class="dash-nav-item">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <span class="dash-nav-label">Inquiry</span>
+          </a>
           <a href="padmin.php" class="dash-nav-item">
             <i class="bi bi-person" aria-hidden="true"></i>
             <span class="dash-nav-label">Profile</span>
@@ -171,6 +183,9 @@ function ple(string $value): string
       </header>
 
       <section class="dash-section dash-section-flush" style="padding-top: 0;" aria-label="Service plans">
+        <?php if ($planError !== ''): ?>
+          <p class="dash-summary-line" role="alert" style="color: #ffb4ab; margin-bottom: 12px;"><?= ple($planError) ?></p>
+        <?php endif; ?>
         <div class="active-agents-table-wrap" style="margin-top: 0;" id="plans-table-wrap">
           <table class="active-agents-table admin-plans-table">
             <thead>

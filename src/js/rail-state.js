@@ -26,7 +26,8 @@
     'bi-box-seam': 'bi-box-seam-fill',
     'bi-person': 'bi-person-fill',
     'bi-people': 'bi-people-fill',
-    'bi-tags': 'bi-tags-fill'
+    'bi-tags': 'bi-tags-fill',
+    'bi-inbox': 'bi-inbox-fill'
   };
 
   function setIconFilled(item, filled) {

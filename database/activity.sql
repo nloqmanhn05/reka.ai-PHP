@@ -3,7 +3,10 @@ CREATE TABLE IF NOT EXISTS `order_activity` (
   `user_id` INT NOT NULL,
   `message` VARCHAR(255) NOT NULL,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX `idx_order_activity_user_id` (`user_id`)
+  INDEX `idx_order_activity_user_id` (`user_id`),
+  CONSTRAINT `fk_order_activity_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users`(`id`)
+    ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Recent activity for ahmad@kopico.my (user_id = 2)

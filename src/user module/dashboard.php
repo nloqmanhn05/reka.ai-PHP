@@ -7,6 +7,40 @@ require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('user');
 $pdo = get_db_connection();
+$profileError = '';
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'complete_profile') {
+    $newName = trim((string) ($_POST['full_name'] ?? ''));
+    $newEmail = trim((string) ($_POST['email'] ?? ''));
+    $newPhone = trim((string) ($_POST['phone'] ?? ''));
+    $newCompany = trim((string) ($_POST['company'] ?? ''));
+
+    if ($newName === '' || $newEmail === '' || $newPhone === '' || $newCompany === '') {
+        $profileError = 'Please complete all fields to finish setting up your profile.';
+    } elseif (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+        $profileError = 'Please enter a valid email address.';
+    } elseif (strtolower($newEmail) === ADMIN_ALLOWED_EMAIL) {
+        $profileError = 'This email address is reserved.';
+    } else {
+        $dup = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1');
+        $dup->execute([$newEmail, (int) $authUser['id']]);
+        if ($dup->fetch()) {
+            $profileError = 'That email address is already registered to another account.';
+        } else {
+            $upd = $pdo->prepare('UPDATE users SET name = ?, email = ?, phone = ?, company = ? WHERE id = ?');
+            $upd->execute([$newName, strtolower($newEmail), $newPhone, $newCompany, (int) $authUser['id']]);
+
+            $refetch = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+            $refetch->execute([(int) $authUser['id']]);
+            $fresh = $refetch->fetch();
+            if ($fresh) {
+                login_user($fresh);
+            }
+            header('Location: dashboard.php');
+            exit;
+        }
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'terminate_agent') {
     $agentId = (int) ($_POST['agent_id'] ?? 0);
@@ -17,6 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'termi
     header('Location: dashboard.php');
     exit;
 }
+
+$needsOnboarding = trim((string) $authUser['phone']) === '' || trim((string) $authUser['company']) === '' || $profileError !== '';
 
 $validStates = ['default', 'empty', 'loading', 'caught-up'];
 $state = strtolower(trim((string) ($_GET['state'] ?? 'default')));
@@ -344,6 +380,51 @@ function de(string $value): string
       <?php endif; ?>
     </main>
   </div>
+
+  <!-- First-Time User Profile Setup Dialog -->
+  <?php if ($needsOnboarding): ?>
+  <div id="onboarding-profile-dialog" class="alert-dialog-overlay" role="dialog" aria-modal="true"
+    aria-labelledby="onboarding-title" aria-describedby="onboarding-desc">
+    <div class="alert-dialog-content profile-edit-dialog-content">
+      <div class="alert-dialog-header">
+        <h3 id="onboarding-title" class="alert-dialog-title">Complete your profile</h3>
+        <p id="onboarding-desc" class="alert-dialog-description">
+          Welcome to reka.ai! Please confirm your account details to continue.
+        </p>
+      </div>
+
+      <form method="POST" action="dashboard.php" class="profile-edit-form">
+        <input type="hidden" name="action" value="complete_profile" />
+        <?php if ($profileError !== ''): ?>
+          <p class="alert-dialog-description" style="color: #ffb4ab; margin-bottom: 4px;"><?= de($profileError) ?></p>
+        <?php endif; ?>
+        <div class="profile-form-group">
+          <label for="onboard-full-name" class="profile-form-label">Full Name *</label>
+          <input type="text" id="onboard-full-name" name="full_name" class="profile-form-input" value="<?= de($authUser['name']) ?>" required />
+        </div>
+        <div class="profile-form-group">
+          <label for="onboard-email" class="profile-form-label">Email Address *</label>
+          <input type="email" id="onboard-email" name="email" class="profile-form-input" value="<?= de($authUser['email']) ?>" required />
+        </div>
+        <div class="profile-form-group">
+          <label for="onboard-phone" class="profile-form-label">Phone / WhatsApp *</label>
+          <input type="tel" id="onboard-phone" name="phone" class="profile-form-input" placeholder="e.g. +60 12-345 6789" value="<?= de($authUser['phone']) ?>" required />
+        </div>
+        <div class="profile-form-group">
+          <label for="onboard-company" class="profile-form-label">Company *</label>
+          <input type="text" id="onboard-company" name="company" class="profile-form-input" placeholder="e.g. Kopi &amp; Co Sdn Bhd" value="<?= de($authUser['company']) ?>" required />
+        </div>
+        <div class="profile-form-group">
+          <label for="onboard-member-since" class="profile-form-label">Member Since</label>
+          <input type="text" id="onboard-member-since" class="profile-form-input" value="<?= de($authUser['member_since']) ?>" readonly />
+        </div>
+        <div class="alert-dialog-footer">
+          <button type="submit" class="alert-dialog-action profile-dialog-save">Save &amp; continue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <?php endif; ?>
 
   <!-- Terminate Agent Alert Dialog -->
   <div id="terminate-agent-dialog" class="alert-dialog-overlay" role="alertdialog" aria-modal="true"

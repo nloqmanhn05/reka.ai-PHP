@@ -42,13 +42,45 @@ function ensure_database_schema(PDO $pdo): void
     $pdo->exec(
         'CREATE TABLE IF NOT EXISTS inquiries (
             id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NULL,
             name VARCHAR(255) NOT NULL,
             email VARCHAR(255) NOT NULL,
             company VARCHAR(255) NOT NULL DEFAULT "",
+            plan_key VARCHAR(50) NULL,
             plan VARCHAR(100) NOT NULL,
             meeting_date DATE NOT NULL,
             meeting_time TIME NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            status ENUM("New", "Replied", "Resolved") NOT NULL DEFAULT "New",
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_inquiries_user_id (user_id),
+            INDEX idx_inquiries_plan_key (plan_key),
+            INDEX idx_inquiries_created_at (created_at),
+            INDEX idx_inquiries_status (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+    );
+
+    if ($pdo->query("SHOW COLUMNS FROM inquiries LIKE 'user_id'")->fetch() === false) {
+        $pdo->exec('ALTER TABLE inquiries ADD COLUMN user_id INT NULL AFTER id');
+    }
+    if ($pdo->query("SHOW COLUMNS FROM inquiries LIKE 'plan_key'")->fetch() === false) {
+        $pdo->exec('ALTER TABLE inquiries ADD COLUMN plan_key VARCHAR(50) NULL AFTER company');
+    }
+    if ($pdo->query("SHOW COLUMNS FROM inquiries LIKE 'status'")->fetch() === false) {
+        $pdo->exec('ALTER TABLE inquiries ADD COLUMN status ENUM("New", "Replied", "Resolved") NOT NULL DEFAULT "New" AFTER meeting_time');
+        $pdo->exec('ALTER TABLE inquiries ADD INDEX idx_inquiries_status (status)');
+    }
+
+    $pdo->exec(
+        'CREATE TABLE IF NOT EXISTS inquiry_messages (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            inquiry_id INT NOT NULL,
+            sender ENUM("client", "admin") NOT NULL DEFAULT "client",
+            message TEXT NOT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_inquiry_messages_inquiry_id (inquiry_id),
+            CONSTRAINT fk_inquiry_messages_inquiry
+                FOREIGN KEY (inquiry_id) REFERENCES inquiries(id)
+                ON DELETE CASCADE ON UPDATE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
     );
 
@@ -161,6 +193,68 @@ function ensure_database_schema(PDO $pdo): void
     );
 
     seed_initial_data($pdo);
+    ensure_foreign_keys($pdo);
+}
+
+function ensure_foreign_keys(PDO $pdo): void
+{
+    // Backfill inquiries.user_id and inquiries.plan_key from existing users & plans
+    $pdo->exec(
+        'UPDATE inquiries i
+         INNER JOIN users u ON LOWER(u.email) = LOWER(i.email)
+         SET i.user_id = u.id
+         WHERE i.user_id IS NULL'
+    );
+    $pdo->exec(
+        'UPDATE inquiries i
+         INNER JOIN plans p ON (LOWER(p.plan_key) = LOWER(i.plan) OR LOWER(p.name) = LOWER(i.plan))
+         SET i.plan_key = p.plan_key
+         WHERE i.plan_key IS NULL'
+    );
+
+    $indexes = [
+        ['user_agents', 'idx_user_agents_plan_key', 'plan_key'],
+        ['payments', 'idx_payments_package_key', 'package_key'],
+        ['inquiries', 'idx_inquiries_user_id', 'user_id'],
+        ['inquiries', 'idx_inquiries_plan_key', 'plan_key'],
+    ];
+    foreach ($indexes as [$table, $indexName, $column]) {
+        $chk = $pdo->prepare(
+            'SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?'
+        );
+        $chk->execute([$table, $indexName]);
+        if ((int) $chk->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `{$table}` ADD INDEX `{$indexName}` (`{$column}`)");
+        }
+    }
+
+    $fks = [
+        ['user_agents', 'fk_user_agents_user', 'user_id', 'users', 'id', 'CASCADE', 'CASCADE'],
+        ['user_agents', 'fk_user_agents_plan', 'plan_key', 'plans', 'plan_key', 'RESTRICT', 'CASCADE'],
+        ['payments', 'fk_payments_user', 'user_id', 'users', 'id', 'SET NULL', 'CASCADE'],
+        ['payments', 'fk_payments_plan', 'package_key', 'plans', 'plan_key', 'RESTRICT', 'CASCADE'],
+        ['order_activity', 'fk_order_activity_user', 'user_id', 'users', 'id', 'CASCADE', 'CASCADE'],
+        ['inquiries', 'fk_inquiries_user', 'user_id', 'users', 'id', 'SET NULL', 'CASCADE'],
+        ['inquiries', 'fk_inquiries_plan', 'plan_key', 'plans', 'plan_key', 'SET NULL', 'CASCADE'],
+        ['inquiry_messages', 'fk_inquiry_messages_inquiry', 'inquiry_id', 'inquiries', 'id', 'CASCADE', 'CASCADE'],
+    ];
+
+    $fkChk = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?'
+    );
+    foreach ($fks as [$table, $name, $col, $refTable, $refCol, $onDelete, $onUpdate]) {
+        $fkChk->execute([$table, $name]);
+        if ((int) $fkChk->fetchColumn() === 0) {
+            $pdo->exec(
+                "ALTER TABLE `{$table}`
+                 ADD CONSTRAINT `{$name}`
+                 FOREIGN KEY (`{$col}`) REFERENCES `{$refTable}`(`{$refCol}`)
+                 ON DELETE {$onDelete} ON UPDATE {$onUpdate}"
+            );
+        }
+    }
 }
 
 function seed_initial_data(PDO $pdo): void
@@ -256,6 +350,42 @@ function seed_initial_data(PDO $pdo): void
         ];
         foreach ($seedActivity as $row) {
             $stmt->execute($row);
+        }
+    }
+
+    $msgCount = (int) $pdo->query('SELECT COUNT(*) FROM inquiry_messages')->fetchColumn();
+    if ($msgCount === 0) {
+        $inqStmt = $pdo->prepare(
+            'INSERT IGNORE INTO inquiries (id, name, email, company, plan, meeting_date, meeting_time, status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $seedInquiries = [
+            [2, 'Ahmad Razak', 'ahmad@kopico.my', 'Kopi & Co Sdn Bhd', 'Premium', '2026-12-22', '10:00:00', 'New', '2026-12-19 15:20:00'],
+            [3, 'Siti Nurhaliza', 'siti@klinikharmoni.my', 'Klinik Harmoni', 'Plus', '2026-12-23', '14:30:00', 'Replied', '2026-12-18 11:05:00'],
+            [4, 'Daniel Tan', 'daniel@apexlog.my', 'Apex Logistics Sdn Bhd', 'Custom', '2026-12-26', '09:30:00', 'New', '2026-12-19 18:45:00'],
+            [5, 'Mei Ling Wong', 'meiling@bloomstudio.my', 'Bloom Studio', 'Starter', '2026-12-21', '16:00:00', 'Resolved', '2026-12-15 10:15:00'],
+            [6, 'Farid Kamil', 'farid@warungdigital.my', 'Warung Digital Enterprise', 'Plus', '2026-12-27', '11:00:00', 'New', '2026-12-20 00:40:00'],
+        ];
+        foreach ($seedInquiries as $row) {
+            $inqStmt->execute($row);
+        }
+
+        $msgStmt = $pdo->prepare(
+            'INSERT IGNORE INTO inquiry_messages (id, inquiry_id, sender, message, created_at)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        $seedMessages = [
+            [1, 2, 'client', 'Hi team, we want an AI assistant trained on our SOPs to automate WhatsApp bookings and daily inventory updates. Can we discuss during the call?', '2026-12-19 15:20:00'],
+            [2, 2, 'client', 'We currently handle around 300 messages a day across two outlets.', '2026-12-19 15:22:00'],
+            [3, 3, 'client', 'Hello! Looking for a Plus agent to confirm clinic appointments via WhatsApp and sync with Google Sheets.', '2026-12-18 11:05:00'],
+            [4, 3, 'admin', 'Hi Siti, thanks for reaching out! Plus supports WhatsApp and Google Sheets out of the box. I have sent a calendar invite for 23 Dec at 2:30 PM.', '2026-12-18 13:10:00'],
+            [5, 4, 'client', 'We need a multi-agent workflow connected to our internal SQL ERP to reconcile supplier invoices automatically.', '2026-12-19 18:45:00'],
+            [6, 5, 'client', 'Could you build a simple landing page with a lead capture form connected to email?', '2026-12-15 10:15:00'],
+            [7, 5, 'admin', 'Hi Mei Ling, yes — Starter covers that within 3-5 working days. Proposal sent and confirmed!', '2026-12-15 14:00:00'],
+            [8, 6, 'client', 'Hi, interested in the Plus plan for automated WhatsApp menu replies for our catering business.', '2026-12-20 00:40:00'],
+        ];
+        foreach ($seedMessages as $row) {
+            $msgStmt->execute($row);
         }
     }
 }

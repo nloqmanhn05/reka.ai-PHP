@@ -88,6 +88,10 @@ function ue(string $value): string
             <i class="bi bi-tags" aria-hidden="true"></i>
             <span class="dash-nav-label">Plans</span>
           </a>
+          <a href="inquiry.php" class="dash-nav-item">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <span class="dash-nav-label">Inquiry</span>
+          </a>
           <a href="padmin.php" class="dash-nav-item is-active" aria-current="page">
             <i class="bi bi-person-fill" aria-hidden="true"></i>
             <span class="dash-nav-label">Profile</span>

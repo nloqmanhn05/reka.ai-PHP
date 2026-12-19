@@ -23,7 +23,7 @@ require __DIR__ . '/includes/header.php';
                   <!-- Person 1 -->
                   <td>
                     <div class="member-photo">
-                      <img src="assets/team/member-1.jpg" alt="Loqman Hakim" />
+                      <img src="assets/team/member-1.png" alt="Loqman Hakim" />
                     </div>
                     <div class="member-info">
                       <span class="member-role">2250509</span>
@@ -47,7 +47,7 @@ require __DIR__ . '/includes/header.php';
                   <!-- Person 3 -->
                   <td>
                     <div class="member-photo">
-                      <img src="assets/team/member-3.jpg" alt="peter" />
+                      <img src="assets/team/member-3.png" alt="peter" />
                     </div>
                     <div class="member-info">
                       <span class="member-role">2250515</span>

@@ -15,7 +15,14 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `status` VARCHAR(30) NOT NULL DEFAULT 'pending',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_payments_user_id` (`user_id`),
-  INDEX `idx_payments_created_at` (`created_at`)
+  INDEX `idx_payments_package_key` (`package_key`),
+  INDEX `idx_payments_created_at` (`created_at`),
+  CONSTRAINT `fk_payments_user`
+    FOREIGN KEY (`user_id`) REFERENCES `users`(`id`)
+    ON DELETE SET NULL ON UPDATE CASCADE,
+  CONSTRAINT `fk_payments_plan`
+    FOREIGN KEY (`package_key`) REFERENCES `plans`(`plan_key`)
+    ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 INSERT IGNORE INTO `payments` (`user_id`, `reference`, `order_no`, `name`, `email`, `phone`, `package_key`, `package_name`, `agent_name`, `price_label`, `payment_method`, `eta`, `status`, `created_at`) VALUES
