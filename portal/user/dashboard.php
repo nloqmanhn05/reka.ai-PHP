@@ -6,7 +6,7 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('user');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 $profileError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'complete_profile') {
@@ -22,18 +22,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
     } elseif (strtolower($newEmail) === ADMIN_ALLOWED_EMAIL) {
         $profileError = 'This email address is reserved.';
     } else {
-        $dup = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1');
-        $dup->execute([$newEmail, (int) $authUser['id']]);
-        if ($dup->fetch()) {
+        $dup = db_fetch_one($conn, 'SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ? LIMIT 1', [$newEmail, (int) $authUser['id']], 'si');
+        if ($dup !== null) {
             $profileError = 'That email address is already registered to another account.';
         } else {
-            $upd = $pdo->prepare('UPDATE users SET name = ?, email = ?, phone = ?, company = ? WHERE id = ?');
-            $upd->execute([$newName, strtolower($newEmail), $newPhone, $newCompany, (int) $authUser['id']]);
+            db_exec($conn, 'UPDATE users SET name = ?, email = ?, phone = ?, company = ? WHERE id = ?', [$newName, strtolower($newEmail), $newPhone, $newCompany, (int) $authUser['id']], 'ssssi');
 
-            $refetch = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
-            $refetch->execute([(int) $authUser['id']]);
-            $fresh = $refetch->fetch();
-            if ($fresh) {
+            $fresh = db_fetch_one($conn, 'SELECT * FROM users WHERE id = ? LIMIT 1', [(int) $authUser['id']], 'i');
+            if ($fresh !== null) {
                 login_user($fresh);
             }
             header('Location: dashboard.php');
@@ -45,8 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'compl
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'terminate_agent') {
     $agentId = (int) ($_POST['agent_id'] ?? 0);
     if ($agentId > 0) {
-        $stmt = $pdo->prepare("UPDATE user_agents SET status = 'terminated' WHERE id = ? AND user_id = ?");
-        $stmt->execute([$agentId, (int) $authUser['id']]);
+        db_exec($conn, "UPDATE user_agents SET status = 'terminated' WHERE id = ? AND user_id = ?", [$agentId, (int) $authUser['id']], 'ii');
     }
     header('Location: dashboard.php');
     exit;
@@ -54,27 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'termi
 
 $needsOnboarding = trim((string) $authUser['phone']) === '' || trim((string) $authUser['company']) === '' || $profileError !== '';
 
-$validStates = ['default', 'empty', 'loading', 'caught-up'];
 $state = strtolower(trim((string) ($_GET['state'] ?? 'default')));
-if (!in_array($state, $validStates, true)) {
+if (!in_array($state, ['default', 'empty', 'loading', 'caught-up'], true)) {
     $state = 'default';
 }
 
-$user = [
-    'first_name' => $authUser['first_name'],
-    'full_name'  => $authUser['name'],
-    'initials'   => $authUser['initials'],
-    'role'       => 'Client Workspace',
-];
-
-$agentStmt = $pdo->prepare(
+$agentRows = db_fetch_all(
+    $conn,
     "SELECT id, agent_name, tier_label AS tier, next_billing, billing_note, api_used, api_limit
      FROM user_agents
      WHERE user_id = ? AND status != 'terminated'
-     ORDER BY id DESC"
+     ORDER BY id DESC",
+    [(int) $authUser['id']],
+    'i'
 );
-$agentStmt->execute([(int) $authUser['id']]);
-$agentRows = $agentStmt->fetchAll();
 
 $activeAgents = [];
 foreach ($agentRows as $row) {
@@ -89,20 +77,21 @@ foreach ($agentRows as $row) {
     ];
 }
 
-$orderStmt = $pdo->prepare(
+$orderRows = db_fetch_all(
+    $conn,
     "SELECT id, reference, agent_name, package_name, eta, status
      FROM payments
      WHERE user_id = ? AND status != 'cancelled'
-     ORDER BY id DESC"
+     ORDER BY id DESC",
+    [(int) $authUser['id']],
+    'i'
 );
-$orderStmt->execute([(int) $authUser['id']]);
-$orderRows = $orderStmt->fetchAll();
 
 $activeOrdersCount = 0;
 $inProgressCount = 0;
 $acceptedCount = 0;
 $deliveredOrdersCount = 0;
-$nextDeliveryEta = '—';
+$nextDeliveryEta = 'N/A';
 $nextDeliveryName = 'No date scheduled';
 
 foreach ($orderRows as $ord) {
@@ -116,7 +105,7 @@ foreach ($orderRows as $ord) {
         } else {
             $acceptedCount++;
         }
-        if ($nextDeliveryEta === '—' && !empty($ord['eta'])) {
+        if ($nextDeliveryEta === 'N/A' && !empty($ord['eta'])) {
             $nextDeliveryEta = (string) $ord['eta'];
             $nextDeliveryName = (string) $ord['agent_name'];
         }
@@ -128,7 +117,7 @@ $isEmpty = $state === 'empty' || ($activeOrdersCount === 0 && count($activeAgent
 
 $summaryLine = $isEmpty
     ? 'You have no orders yet. Tell us what you need and we will scope it with you.'
-    : ($activeOrdersCount . ' active ' . ($activeOrdersCount === 1 ? 'order' : 'orders') . ', ' . $deliveredTotal . ' delivered.' . ($nextDeliveryEta !== '—' ? ' Next delivery on ' . $nextDeliveryEta . '.' : ''));
+    : ($activeOrdersCount . ' active ' . ($activeOrdersCount === 1 ? 'order' : 'orders') . ', ' . $deliveredTotal . ' delivered.' . ($nextDeliveryEta !== 'N/A' ? ' Next delivery on ' . $nextDeliveryEta . '.' : ''));
 
 $activeSubParts = [];
 if ($inProgressCount > 0) {
@@ -142,14 +131,12 @@ $activeOrderSub = $activeSubParts ? implode(' · ', $activeSubParts) : 'Nothing 
 $stats = $isEmpty ? [
     ['label' => 'Active orders',    'value' => '0', 'sub' => 'Nothing in progress'],
     ['label' => 'Delivered agents', 'value' => '0', 'sub' => 'No agents yet'],
-    ['label' => 'Next delivery',    'value' => '—', 'sub' => 'No date scheduled'],
+    ['label' => 'Next delivery',    'value' => 'N/A', 'sub' => 'No date scheduled'],
 ] : [
     ['label' => 'Active orders',    'value' => (string) $activeOrdersCount, 'sub' => $activeOrderSub],
     ['label' => 'Delivered agents', 'value' => (string) $deliveredTotal,    'sub' => $deliveredTotal > 0 ? 'Active in workspace' : 'No agents yet'],
     ['label' => 'Next delivery',    'value' => $nextDeliveryEta,            'sub' => $nextDeliveryName],
 ];
-
-$steps = ['Paid', 'Accepted', 'In progress', 'Delivered'];
 
 function de(string $value): string
 {
@@ -162,10 +149,10 @@ function de(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard — reka.ai</title>
+  <title>Dashboard | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -213,10 +200,10 @@ function de(string $value): string
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" aria-hidden="true"><?= de($user['initials']) ?></div>
+          <div class="dash-avatar" aria-hidden="true"><?= de($authUser['initials']) ?></div>
           <div class="dash-user-info">
-            <div class="dash-user-name"><?= de($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= de($user['role']) ?></div>
+            <div class="dash-user-name"><?= de($authUser['name']) ?></div>
+            <div class="dash-user-role">Client Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -273,7 +260,7 @@ function de(string $value): string
         <!-- Greeting -->
         <header class="dash-top">
           <div class="dash-top-text">
-            <h1 class="dash-greeting">Welcome back, <em><?= de($user['first_name']) ?></em></h1>
+            <h1 class="dash-greeting">Welcome back, <em><?= de($authUser['first_name']) ?></em></h1>
             <p class="dash-summary-line"><?= de($summaryLine) ?></p>
           </div>
         </header>
@@ -326,8 +313,6 @@ function de(string $value): string
                 <tbody id="active-agents-list">
                   <?php foreach ($activeAgents as $agent):
                       $pct = $agent['api_limit'] > 0 ? min(100, (int) round(($agent['api_used'] / $agent['api_limit']) * 100)) : 0;
-                      $circumference = 100.53;
-                      $dashOffset = round($circumference * (1 - ($pct / 100)), 2);
                       ?>
                     <tr class="active-agent-row">
                       <td>
@@ -346,8 +331,8 @@ function de(string $value): string
                             <svg viewBox="0 0 40 40">
                               <circle class="agent-donut-track" cx="20" cy="20" r="16" />
                               <circle class="agent-donut-fill" cx="20" cy="20" r="16"
-                                stroke-dasharray="<?= $circumference ?>"
-                                stroke-dashoffset="<?= $dashOffset ?>" />
+                                stroke-dasharray="100.53"
+                                stroke-dashoffset="<?= round(100.53 * (1 - ($pct / 100)), 2) ?>" />
                             </svg>
                             <span class="agent-donut-pct"><?= $pct ?>%</span>
                           </div>
@@ -445,38 +430,31 @@ function de(string $value): string
     </div>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
       var dialog = document.getElementById('terminate-agent-dialog');
-      var nameEl = document.getElementById('terminate-agent-name');
-      var idInput = document.getElementById('terminate-agent-id');
       var cancelBtn = document.getElementById('terminate-cancel');
 
       function closeDialog() {
-        if (!dialog) return;
         dialog.hidden = true;
       }
 
       document.querySelectorAll('.js-terminate-agent-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          if (idInput) idInput.value = btn.getAttribute('data-agent-id') || '';
-          if (nameEl) nameEl.textContent = btn.getAttribute('data-agent-name') || 'this agent';
-          if (dialog) {
-            dialog.hidden = false;
-            if (cancelBtn) cancelBtn.focus();
-          }
+          document.getElementById('terminate-agent-id').value = btn.getAttribute('data-agent-id') || '';
+          document.getElementById('terminate-agent-name').textContent = btn.getAttribute('data-agent-name') || 'this agent';
+          dialog.hidden = false;
+          cancelBtn.focus();
         });
       });
 
-      if (cancelBtn) cancelBtn.addEventListener('click', closeDialog);
-      if (dialog) {
-        dialog.addEventListener('click', function (e) {
-          if (e.target === dialog) closeDialog();
-        });
-      }
+      cancelBtn.addEventListener('click', closeDialog);
+      dialog.addEventListener('click', function (e) {
+        if (e.target === dialog) closeDialog();
+      });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && dialog && !dialog.hidden) closeDialog();
+        if (e.key === 'Escape') closeDialog();
       });
     })();
   </script>

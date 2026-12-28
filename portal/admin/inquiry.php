@@ -6,20 +6,16 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('admin');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 
-$user = [
-    'first_name' => $authUser['first_name'],
-    'full_name'  => $authUser['name'],
-    'initials'   => $authUser['initials'],
-    'role'       => 'Admin Workspace',
-];
-
-$inquiries = $pdo->query(
+$inquiries = db_fetch_all(
+    $conn,
     'SELECT id, name, email, company, plan, meeting_date, meeting_time
      FROM inquiries
      ORDER BY created_at DESC, id DESC'
-)->fetchAll();
+);
+
+$nav = [['admindashboard.php', 'grid', 'Dashboard'], ['user.php', 'people', 'Users'], ['plan.php', 'tags', 'Plans'], ['inquiry.php', 'inbox', 'Inquiry'], ['padmin.php', 'person', 'Profile']];
 
 function che(string $value): string
 {
@@ -32,10 +28,10 @@ function che(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Client Inquiries — Admin — reka.ai</title>
+  <title>Client Inquiries | Admin | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -58,35 +54,21 @@ function che(string $value): string
         </div>
 
         <nav class="dash-nav">
-          <a href="admindashboard.php" class="dash-nav-item">
-            <i class="bi bi-grid" aria-hidden="true"></i>
-            <span class="dash-nav-label">Dashboard</span>
-          </a>
-          <a href="user.php" class="dash-nav-item">
-            <i class="bi bi-people" aria-hidden="true"></i>
-            <span class="dash-nav-label">Users</span>
-          </a>
-          <a href="plan.php" class="dash-nav-item">
-            <i class="bi bi-tags" aria-hidden="true"></i>
-            <span class="dash-nav-label">Plans</span>
-          </a>
-          <a href="inquiry.php" class="dash-nav-item is-active" aria-current="page">
-            <i class="bi bi-inbox-fill" aria-hidden="true"></i>
-            <span class="dash-nav-label">Inquiry</span>
-          </a>
-          <a href="padmin.php" class="dash-nav-item">
-            <i class="bi bi-person" aria-hidden="true"></i>
-            <span class="dash-nav-label">Profile</span>
-          </a>
+          <?php foreach ($nav as [$href, $icon, $label]): $on = $href === basename(__FILE__); ?>
+            <a href="<?= $href ?>" class="dash-nav-item<?= $on ? ' is-active' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>>
+              <i class="bi bi-<?= $icon . ($on ? '-fill' : '') ?>" aria-hidden="true"></i>
+              <span class="dash-nav-label"><?= $label ?></span>
+            </a>
+          <?php endforeach; ?>
         </nav>
       </div>
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" aria-hidden="true"><?= che($user['initials']) ?></div>
+          <div class="dash-avatar" aria-hidden="true"><?= che($authUser['initials']) ?></div>
           <div class="dash-user-info">
-            <div class="dash-user-name"><?= che($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= che($user['role']) ?></div>
+            <div class="dash-user-name"><?= che($authUser['name']) ?></div>
+            <div class="dash-user-role">Admin Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -122,30 +104,29 @@ function che(string $value): string
                 <tr class="active-agent-row">
                   <td colspan="6"><span class="agent-col-sub">No inquiries found.</span></td>
                 </tr>
-              <?php else: ?>
-                <?php foreach ($inquiries as $inq): ?>
-                  <tr class="active-agent-row">
-                    <td>
-                      <strong class="agent-col-val"><?= che((string) $inq['name']) ?></strong>
-                    </td>
-                    <td>
-                      <span class="agent-col-val"><?= che((string) $inq['email']) ?></span>
-                    </td>
-                    <td>
-                      <span class="agent-col-val"><?= trim((string) $inq['company']) !== '' ? che((string) $inq['company']) : '—' ?></span>
-                    </td>
-                    <td>
-                      <span class="agent-col-val"><?= che((string) $inq['plan']) ?></span>
-                    </td>
-                    <td>
-                      <span class="agent-col-val"><?= che(date('d M Y', strtotime((string) $inq['meeting_date']))) ?></span>
-                    </td>
-                    <td>
-                      <span class="agent-col-val"><?= che(date('g:i A', strtotime((string) $inq['meeting_time']))) ?></span>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
               <?php endif; ?>
+              <?php foreach ($inquiries as $inq): ?>
+                <tr class="active-agent-row">
+                  <td>
+                    <strong class="agent-col-val"><?= che((string) $inq['name']) ?></strong>
+                  </td>
+                  <td>
+                    <span class="agent-col-val"><?= che((string) $inq['email']) ?></span>
+                  </td>
+                  <td>
+                    <span class="agent-col-val"><?= trim((string) $inq['company']) !== '' ? che((string) $inq['company']) : 'N/A' ?></span>
+                  </td>
+                  <td>
+                    <span class="agent-col-val"><?= che((string) $inq['plan']) ?></span>
+                  </td>
+                  <td>
+                    <span class="agent-col-val"><?= che(date('d M Y', strtotime((string) $inq['meeting_date']))) ?></span>
+                  </td>
+                  <td>
+                    <span class="agent-col-val"><?= che(date('g:i A', strtotime((string) $inq['meeting_time']))) ?></span>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
             </tbody>
           </table>
         </div>
@@ -153,7 +134,7 @@ function che(string $value): string
     </main>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
 </body>
 
 </html>

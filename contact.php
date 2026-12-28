@@ -1,12 +1,11 @@
 <?php
-$pageTitle = 'Contact Our Team — reka.ai';
+$pageTitle = 'Contact Our Team | reka.ai';
 $pageDescription = 'Meet and contact the founding engineering and operations team behind reka.ai.';
 require __DIR__ . '/includes/header.php';
 ?>
     <main>
       <section class="section contact-team-section" id="team-contact">
         <div class="container">
-          <?php $breadcrumbs = [['label' => 'Contact']]; require __DIR__ . '/includes/breadcrumb.php'; ?>
 
           <div class="section-header">
             <h3 class="section-eyebrow">Our Reka</h3>
@@ -20,41 +19,22 @@ require __DIR__ . '/includes/header.php';
             <table class="team-table">
               <tbody>
                 <tr>
-                  <!-- Person 1 -->
-                  <td>
-                    <div class="member-photo">
-                      <img src="assets/team/member-1.png" alt="Loqman Hakim" />
-                    </div>
-                    <div class="member-info">
-                      <span class="member-role">2250509</span>
-                      <h4 class="member-name">Nur Loqman Hakim Bin Mohd Nasir</h4>
-                      <a href="mailto:loqman@reka.ai" class="member-email">loqman@reka.ai</a>
-                    </div>
-                  </td>
-
-                  <!-- Person 2 -->
-                  <td>
-                    <div class="member-photo">
-                      <img src="assets/team/member-2.png" alt="Aniq" />
-                    </div>
-                    <div class="member-info">
-                      <span class="member-role">2250497</span>
-                      <h4 class="member-name">Nor Aniq Bin Nor Azim </h4>
-                      <a href="mailto:aniq@reka.ai" class="member-email">aniq@reka.ai</a>
-                    </div>
-                  </td>
-
-                  <!-- Person 3 -->
-                  <td>
-                    <div class="member-photo">
-                      <img src="assets/team/member-3.png" alt="peter" />
-                    </div>
-                    <div class="member-info">
-                      <span class="member-role">2250515</span>
-                      <h4 class="member-name">Peter Chan Wei Soon</h4>
-                      <a href="mailto:peter@reka.ai" class="member-email">peter@reka.ai</a>
-                    </div>
-                  </td>
+                  <?php foreach ([
+                    [1, 'Loqman Hakim', '2250509', 'Nur Loqman Hakim Bin Mohd Nasir', 'loqman@reka.ai'],
+                    [2, 'Aniq', '2250497', 'Nor Aniq Bin Nor Azim ', 'aniq@reka.ai'],
+                    [3, 'peter', '2250515', 'Peter Chan Wei Soon', 'peter@reka.ai'],
+                  ] as [$n, $alt, $role, $name, $email]): ?>
+                    <td>
+                      <div class="member-photo">
+                        <img src="assets/team/member-<?= $n ?>.png" alt="<?= $alt ?>" />
+                      </div>
+                      <div class="member-info">
+                        <span class="member-role"><?= $role ?></span>
+                        <h4 class="member-name"><?= $name ?></h4>
+                        <a href="mailto:<?= $email ?>" class="member-email"><?= $email ?></a>
+                      </div>
+                    </td>
+                  <?php endforeach; ?>
                 </tr>
               </tbody>
             </table>

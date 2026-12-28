@@ -1,21 +1,13 @@
 <?php
-$pageTitle = 'Pricing & Services — reka.ai';
+$pageTitle = 'Pricing & Services | reka.ai';
 $pageDescription = 'Pricing and services for custom autonomous AI agent systems by reka.ai.';
-$pricingNavLabel = 'Services';
-
-$catalog = require __DIR__ . '/includes/packages.php';
-$packages = $catalog['packages'];
+$packages = (require __DIR__ . '/includes/packages.php')['packages'];
 try {
     require_once __DIR__ . '/includes/db.php';
-    $dbPackages = get_db_plans(get_db_connection());
-    if ($dbPackages !== []) {
-        $packages = $dbPackages;
-    }
+    $packages = get_db_plans(get_db_connection()) ?: $packages;
 } catch (Throwable $e) {
     // Fallback to static catalog if DB is unavailable
 }
-$terms = $catalog['terms'];
-$monthlyFeeNote = $catalog['monthly_fee_note'];
 
 function pe(string $value): string
 {
@@ -27,7 +19,6 @@ require __DIR__ . '/includes/header.php';
         <main>
             <section class="section" id="services">
                 <div class="container">
-                    <?php $breadcrumbs = [['label' => 'Services']]; require __DIR__ . '/includes/breadcrumb.php'; ?>
 
                     <div class="section-header">
                         <h3 class="section-eyebrow">Pricing and Services</h3>
@@ -50,7 +41,7 @@ require __DIR__ . '/includes/header.php';
                                             </div>
                                             <p class="plan-best"><?= pe($pkg['best_for']) ?></p>
                                             <div class="plan-price"><?= pe($pkg['price']) ?> <span><?= pe($pkg['billing']) ?></span></div>
-                                            <div class="plan-monthly"><?= $pkg['monthly'] !== '' ? pe($pkg['monthly']) : '' ?></div>
+                                            <div class="plan-monthly"><?= pe($pkg['monthly']) ?></div>
                                         </th>
                                     <?php endforeach; ?>
                                 </tr>

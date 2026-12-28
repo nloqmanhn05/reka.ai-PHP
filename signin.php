@@ -9,11 +9,11 @@ start_secure_session();
 $existingUser = current_user();
 if ($existingUser !== null) {
     if ($existingUser['role'] === 'admin' && strtolower($existingUser['email']) === ADMIN_ALLOWED_EMAIL) {
-        header('Location: src/admin module/admindashboard.php');
+        header('Location: portal/admin/admindashboard.php');
         exit;
     }
     if ($existingUser['role'] === 'user') {
-        header('Location: src/user module/dashboard.php');
+        header('Location: portal/user/dashboard.php');
         exit;
     }
 }
@@ -21,7 +21,7 @@ if ($existingUser !== null) {
 $errorMessage = '';
 $identityValue = '';
 
-if (isset($_GET['error']) && $_GET['error'] === 'forbidden') {
+if (($_GET['error'] ?? null) === 'forbidden') {
     $errorMessage = 'Please sign in with an authorized account to access that page.';
 }
 
@@ -33,10 +33,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errorMessage = 'Enter your username or email and password to sign in.';
     } else {
         try {
-            $pdo = get_db_connection();
-            $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1');
-            $stmt->execute([$identityValue, $identityValue]);
-            $userRow = $stmt->fetch();
+            $conn = get_db_connection();
+            $userRow = db_fetch_one(
+                $conn,
+                'SELECT * FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1',
+                [$identityValue, $identityValue],
+                'ss'
+            );
 
             if (!$userRow || !password_verify($password, (string) $userRow['password_hash'])) {
                 $errorMessage = 'Invalid email/username or password.';
@@ -46,11 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errorMessage = 'Administrator access is restricted to the authorized admin account.';
             } else {
                 login_user($userRow);
-                if ($userRow['role'] === 'admin') {
-                    header('Location: src/admin module/admindashboard.php');
-                } else {
-                    header('Location: src/user module/dashboard.php');
-                }
+                header('Location: ' . ($userRow['role'] === 'admin' ? 'portal/admin/admindashboard.php' : 'portal/user/dashboard.php'));
                 exit;
             }
         } catch (Throwable $e) {
@@ -62,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html><html lang="en" class="dark"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In — Reka AI Portal</title>
+  <title>Sign In | Reka AI Portal</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
 globalThis.tailwind = globalThis.tailwind || {};
@@ -227,8 +226,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <label for="password-input" data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface">Password</label>
             <div class="relative flex items-center">
               <input id="password-input" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant pl-gutter-md pr-16 py-2 min-h-[40px] font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 focus:outline-none transition-colors duration-state-change ease-state-change">
-              <button id="toggle-password" type="button" aria-label="Show password" class="absolute right-gutter-md font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded-sm">
-                <span id="toggle-password-text" data-design-text-token="label-md">Show</span>
+              <button id="toggle-password" type="button" aria-label="Show password" class="absolute right-gutter-md font-label text-label-md text-white hover:opacity-80 transition-opacity duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary dark:focus-visible:outline-dark-primary rounded-sm" style="color: #ffffff;">
+                <span id="toggle-password-text" data-design-text-token="label-md" style="color: #ffffff;">Show</span>
               </button>
             </div>
           </div>
@@ -241,7 +240,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Remember me</span>
             </label>
 
-            <a href="#forgot-password" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface underline underline-offset-4 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+            <a href="forgot-password.php" class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface underline underline-offset-4 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
               <span data-design-text-token="label-md">Forgot password?</span>
             </a>
           </div>
@@ -273,24 +272,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
   <script>
     (function () {
-      const root = document.documentElement;
-      const themeToggle = document.getElementById('theme-toggle');
-      const themeIcon = document.getElementById('theme-toggle-icon');
-      const themeLabel = document.getElementById('theme-toggle-label');
       const passwordInput = document.getElementById('password-input');
       const togglePasswordBtn = document.getElementById('toggle-password');
       const togglePasswordText = document.getElementById('toggle-password-text');
       const loginForm = document.getElementById('login-form');
       const identityInput = document.getElementById('identity-input');
       const formFeedback = document.getElementById('form-feedback');
-
-      if (themeToggle) {
-        themeToggle.addEventListener('click', function () {
-          const isDark = root.classList.toggle('dark');
-          themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
-          themeLabel.textContent = isDark ? 'Light Mode' : 'Dark Mode';
-        });
-      }
 
       if (togglePasswordBtn && passwordInput) {
         togglePasswordBtn.addEventListener('click', function () {

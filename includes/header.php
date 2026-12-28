@@ -2,12 +2,13 @@
 $pageTitle = $pageTitle ?? 'reka.ai';
 $pageDescription = $pageDescription ?? '';
 $bodyClass = $bodyClass ?? 'contact-page';
-$isHome = $isHome ?? false;
-$logoHref = $isHome ? '#top' : 'index.php';
-$pricingNavLabel = $pricingNavLabel ?? 'Services';
-$extraHead = $extraHead ?? '';
-$navCatalog = require __DIR__ . '/packages.php';
-$navPackages = $navCatalog['packages'] ?? [];
+$logoHref = ($isHome ?? false) ? '#top' : 'index.php';
+$navPackages = (require __DIR__ . '/packages.php')['packages'];
+$navLinks = [
+  ['about.php', 'About', 'Our mission, founding team, and how we build autonomous AI agents for Malaysian SMEs.'],
+  ['experience.php', 'Experience', 'Engineering and hackathon projects shipped by our founding team.'],
+  ['contact.php', 'Contact', 'Reach our founders directly or book a discovery call.'],
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -18,14 +19,13 @@ $navPackages = $navCatalog['packages'] ?? [];
   <title><?= htmlspecialchars($pageTitle, ENT_QUOTES, 'UTF-8') ?></title>
   <meta name="description"
     content="<?= htmlspecialchars($pageDescription, ENT_QUOTES, 'UTF-8') ?>" />
-  <?= $extraHead ?>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <script>document.documentElement.classList.add('js');</script>
-  <link rel="stylesheet" href="src/css/style.css?v=2.4" />
+  <link rel="stylesheet" href="assets/css/style.css?v=2.4" />
 </head>
 
-<body<?= $bodyClass !== '' ? ' class="' . htmlspecialchars($bodyClass, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
+<body class="<?= htmlspecialchars($bodyClass, ENT_QUOTES, 'UTF-8') ?>">
   <div class="hero-photo">
     <video autoplay muted loop playsinline preload="auto">
       <source src="assets/video/hero-compat.mp4" type="video/mp4" />
@@ -50,31 +50,21 @@ $navPackages = $navCatalog['packages'] ?? [];
             </button>
             <div class="nav-menu-content" hidden>
               <ul class="nav-menu-sublist">
-                <li>
-                  <a href="about.php" class="nav-list-item">
-                    <div class="nav-list-title">About</div>
-                    <p class="nav-list-desc">Our mission, founding team, and how we build autonomous AI agents for Malaysian SMEs.</p>
-                  </a>
-                </li>
-                <li>
-                  <a href="experience.php" class="nav-list-item">
-                    <div class="nav-list-title">Experience</div>
-                    <p class="nav-list-desc">Engineering and hackathon projects shipped by our founding team.</p>
-                  </a>
-                </li>
-                <li>
-                  <a href="contact.php" class="nav-list-item">
-                    <div class="nav-list-title">Contact</div>
-                    <p class="nav-list-desc">Reach our founders directly or book a discovery call.</p>
-                  </a>
-                </li>
+                <?php foreach ($navLinks as [$href, $title, $desc]): ?>
+                  <li>
+                    <a href="<?= $href ?>" class="nav-list-item">
+                      <div class="nav-list-title"><?= $title ?></div>
+                      <p class="nav-list-desc"><?= $desc ?></p>
+                    </a>
+                  </li>
+                <?php endforeach; ?>
               </ul>
             </div>
           </li>
 
           <li class="nav-menu-item" data-nav-item>
             <button type="button" class="nav-menu-trigger" aria-expanded="false">
-              <span><?= htmlspecialchars($pricingNavLabel, ENT_QUOTES, 'UTF-8') ?></span>
+              <span>Services</span>
               <i class="bi bi-chevron-down nav-chevron" aria-hidden="true"></i>
             </button>
             <div class="nav-menu-content nav-menu-content-wide" hidden>

@@ -14,18 +14,19 @@ Full-stack PHP & MySQL web application for **reka.ai** — a Malaysia-based stud
 - **Pricing & Services** (`princing.php`): 4-tier plan comparison (`Starter`, `Plus`, `Premium`, `Custom`) loaded dynamically from MySQL (`plans` table, with static fallback in `includes/packages.php`).
 
 ### Authentication
-- **Sign In** (`signin.php`): Authenticates against MySQL `users` (`password_verify`), enforces `admin@reka.com` for administrator access, and redirects by role (`src/admin module/admindashboard.php` or `src/user module/dashboard.php`).
+- **Sign In** (`signin.php`): Authenticates against MySQL `users` (`password_verify`), enforces `admin@reka.com` for administrator access, and redirects by role (`portal/admin/admindashboard.php` or `portal/user/dashboard.php`).
 - **Sign Up** (`signup.php`): Registers new customer accounts (`role = 'user'`), prevents duplicate emails and reserved admin addresses, starts the session, and redirects to the Customer Dashboard.
+- **Forgot Password** (`forgot-password.php`): 2-step customer password reset backed by `users`.
 - **Log Out** (`logout.php`): Destroys the session and redirects back to `index.php`.
 
-### Customer Portal (`src/user module/`)
+### Customer Portal (`portal/user/`)
 Protected by `require_role('user')` and scoped to the signed-in customer:
 - **Dashboard** (`dashboard.php`): Active orders summary, delivered agents count, next delivery ETA, and active AI agents table with monthly token usage donut charts and agent termination.
 - **Orders** (`myorder.php`): Active orders list, order invoice detail modal, order cancellation (`payments.status = 'cancelled'`), and recent order activity timeline (`order_activity`).
 - **Usage / Request Agent** (`billing.php` & `submit-payment.php`): Plan comparison, checkout form, order persistence to `payments`, automatic `user_agents` provisioning for agent plans, and printable order confirmation view.
 - **Profile** (`userprofile.php`): Read-only account overview with modal editing persisted to `users`.
 
-### Admin Portal (`src/admin module/`)
+### Admin Portal (`portal/admin/`)
 Protected by `require_role('admin')` (restricted to `admin@reka.com`):
 - **Dashboard** (`admindashboard.php`): Summary metrics (`Total of users`, `Number of order`, `Number of agents`) and active client-agent billing overview.
 - **Users** (`user.php`): Customer registration records with aggregated token usage donut charts, CSV export (`?export=csv`), and printable PDF report modal.
@@ -35,9 +36,9 @@ Protected by `require_role('admin')` (restricted to `admin@reka.com`):
 ---
 
 ## Tech Stack
-- **Backend**: PHP 8+ (`PDO` MySQL with native prepared statements)
+- **Backend**: PHP 8+ (`mysqli` procedural `mysqli_connect()` with prepared statements)
 - **Database**: MySQL 8+ (`config/database.php`, auto-created & seeded via `includes/db.php`)
-- **Frontend**: HTML5, CSS3 (`src/css/style.css`, `src/css/dashboard.css`), Tailwind CSS (auth pages), Bootstrap Icons, Vanilla JS (`src/js/main.js`, `src/js/rail-state.js`)
+- **Frontend**: HTML5, CSS3 (`assets/css/style.css`, `assets/css/dashboard.css`), Tailwind CSS (auth pages), Bootstrap Icons, Vanilla JS (`assets/js/main.js`, `assets/js/rail-state.js`)
 
 ---
 
@@ -89,10 +90,8 @@ reka.ai-static-version-/
 │   ├── header.php
 │   ├── footer.php
 │   └── breadcrumb.php
-├── src/
-│   ├── user module/           # Customer portal (dashboard, myorder, billing, userprofile)
-│   ├── admin module/          # Admin portal (admindashboard, user, plan, padmin)
-│   ├── css/                   # style.css & dashboard.css
-│   └── js/                    # main.js & rail-state.js
-└── assets/                    # Fonts, images, videos, PDF catalog, project clips
+├── portal/
+│   ├── user/                  # Customer portal (dashboard, myorder, billing, userprofile)
+│   └── admin/                 # Admin portal (admindashboard, user, plan, inquiry, padmin)
+└── assets/                    # CSS, JS, fonts, images, videos, PDF catalog, project clips
 ```

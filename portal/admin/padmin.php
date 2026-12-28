@@ -6,7 +6,7 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('admin');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_profile') {
     $newName = trim((string) ($_POST['full_name'] ?? ''));
@@ -14,13 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
     $newCompany = trim((string) ($_POST['company'] ?? ''));
 
     if ($newName !== '') {
-        $upd = $pdo->prepare('UPDATE users SET name = ?, phone = ?, company = ? WHERE id = ?');
-        $upd->execute([$newName, $newPhone, $newCompany, (int) $authUser['id']]);
+        db_exec($conn, 'UPDATE users SET name = ?, phone = ?, company = ? WHERE id = ?', [$newName, $newPhone, $newCompany, (int) $authUser['id']], 'sssi');
 
-        $refetch = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
-        $refetch->execute([(int) $authUser['id']]);
-        $fresh = $refetch->fetch();
-        if ($fresh) {
+        $fresh = db_fetch_one($conn, 'SELECT * FROM users WHERE id = ? LIMIT 1', [(int) $authUser['id']], 'i');
+        if ($fresh !== null) {
             login_user($fresh);
         }
     }
@@ -29,15 +26,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'updat
 }
 
 $user = [
-    'first_name'   => $authUser['first_name'],
     'full_name'    => $authUser['name'],
-    'initials'     => $authUser['initials'],
-    'role'         => 'Admin Workspace',
     'email'        => $authUser['email'],
-    'phone'        => $authUser['phone'] !== '' ? $authUser['phone'] : '—',
-    'company'      => $authUser['company'] !== '' ? $authUser['company'] : '—',
-    'member_since' => $authUser['member_since'] !== '' ? $authUser['member_since'] : '—',
+    'phone'        => $authUser['phone'] !== '' ? $authUser['phone'] : 'N/A',
+    'company'      => $authUser['company'] !== '' ? $authUser['company'] : 'N/A',
+    'member_since' => $authUser['member_since'] !== '' ? $authUser['member_since'] : 'N/A',
 ];
+
+$nav = [['admindashboard.php', 'grid', 'Dashboard'], ['user.php', 'people', 'Users'], ['plan.php', 'tags', 'Plans'], ['inquiry.php', 'inbox', 'Inquiry'], ['padmin.php', 'person', 'Profile']];
 
 function ue(string $value): string
 {
@@ -50,10 +46,10 @@ function ue(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Admin Profile — reka.ai</title>
+  <title>Admin Profile | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -76,35 +72,21 @@ function ue(string $value): string
         </div>
 
         <nav class="dash-nav">
-          <a href="admindashboard.php" class="dash-nav-item">
-            <i class="bi bi-grid" aria-hidden="true"></i>
-            <span class="dash-nav-label">Dashboard</span>
-          </a>
-          <a href="user.php" class="dash-nav-item">
-            <i class="bi bi-people" aria-hidden="true"></i>
-            <span class="dash-nav-label">Users</span>
-          </a>
-          <a href="plan.php" class="dash-nav-item">
-            <i class="bi bi-tags" aria-hidden="true"></i>
-            <span class="dash-nav-label">Plans</span>
-          </a>
-          <a href="inquiry.php" class="dash-nav-item">
-            <i class="bi bi-inbox" aria-hidden="true"></i>
-            <span class="dash-nav-label">Inquiry</span>
-          </a>
-          <a href="padmin.php" class="dash-nav-item is-active" aria-current="page">
-            <i class="bi bi-person-fill" aria-hidden="true"></i>
-            <span class="dash-nav-label">Profile</span>
-          </a>
+          <?php foreach ($nav as [$href, $icon, $label]): $on = $href === basename(__FILE__); ?>
+            <a href="<?= $href ?>" class="dash-nav-item<?= $on ? ' is-active' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>>
+              <i class="bi bi-<?= $icon . ($on ? '-fill' : '') ?>" aria-hidden="true"></i>
+              <span class="dash-nav-label"><?= $label ?></span>
+            </a>
+          <?php endforeach; ?>
         </nav>
       </div>
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" id="rail-user-avatar" aria-hidden="true"><?= ue($user['initials']) ?></div>
+          <div class="dash-avatar" id="rail-user-avatar" aria-hidden="true"><?= ue($authUser['initials']) ?></div>
           <div class="dash-user-info">
             <div class="dash-user-name" id="rail-user-name"><?= ue($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= ue($user['role']) ?></div>
+            <div class="dash-user-role">Admin Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -128,26 +110,12 @@ function ue(string $value): string
 
       <section class="dash-section dash-section-flush" style="padding: 0;" aria-label="Admin account details">
         <dl class="profile-dl" style="margin-top: 0; border-top: none;">
-          <div>
-            <dt>Full Name</dt>
-            <dd id="val-full-name"><?= ue($user['full_name']) ?></dd>
-          </div>
-          <div>
-            <dt>Email Address</dt>
-            <dd id="val-email"><?= ue($user['email']) ?></dd>
-          </div>
-          <div>
-            <dt>Phone / WhatsApp</dt>
-            <dd id="val-phone"><?= ue($user['phone']) ?></dd>
-          </div>
-          <div>
-            <dt>Company</dt>
-            <dd id="val-company"><?= ue($user['company']) ?></dd>
-          </div>
-          <div>
-            <dt>Member Since</dt>
-            <dd><?= ue($user['member_since']) ?></dd>
-          </div>
+          <?php foreach ([['Full Name', 'full_name', 'val-full-name'], ['Email Address', 'email', 'val-email'], ['Phone / WhatsApp', 'phone', 'val-phone'], ['Company', 'company', 'val-company'], ['Member Since', 'member_since', '']] as [$dt, $key, $id]): ?>
+            <div>
+              <dt><?= $dt ?></dt>
+              <dd<?= $id !== '' ? ' id="' . $id . '"' : '' ?>><?= ue($user[$key]) ?></dd>
+            </div>
+          <?php endforeach; ?>
         </dl>
       </section>
     </main>
@@ -187,32 +155,22 @@ function ue(string $value): string
     </div>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
       var accountDialog = document.getElementById('edit-account-dialog');
-      var accountBtn = document.getElementById('edit-account-btn');
-      var accountCancel = document.getElementById('edit-account-cancel');
+      function hide() { accountDialog.hidden = true; }
 
-      if (accountBtn && accountDialog) {
-        accountBtn.addEventListener('click', function () {
-          accountDialog.hidden = false;
-          document.getElementById('input-full-name').focus();
-        });
-      }
-      if (accountCancel && accountDialog) {
-        accountCancel.addEventListener('click', function () { accountDialog.hidden = true; });
-      }
-      if (accountDialog) {
-        accountDialog.addEventListener('click', function (e) {
-          if (e.target === accountDialog) accountDialog.hidden = true;
-        });
-      }
-
+      document.getElementById('edit-account-btn').addEventListener('click', function () {
+        accountDialog.hidden = false;
+        document.getElementById('input-full-name').focus();
+      });
+      document.getElementById('edit-account-cancel').addEventListener('click', hide);
+      accountDialog.addEventListener('click', function (e) {
+        if (e.target === accountDialog) hide();
+      });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && accountDialog && !accountDialog.hidden) {
-          accountDialog.hidden = true;
-        }
+        if (e.key === 'Escape') hide();
       });
     })();
   </script>

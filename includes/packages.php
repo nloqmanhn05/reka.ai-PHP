@@ -28,7 +28,7 @@ return [
             'popular'       => false,
             'buyable'       => true,
             'cta_label'     => 'Choose Starter',
-            'cta_href'      => 'src/user module/billing.php?package=starter',
+            'cta_href'      => 'portal/user/billing.php?package=starter',
         ],
         'plus' => [
             'name'          => 'Plus',
@@ -49,7 +49,7 @@ return [
             'popular'       => false,
             'buyable'       => true,
             'cta_label'     => 'Choose Plus',
-            'cta_href'      => 'src/user module/billing.php?package=plus',
+            'cta_href'      => 'portal/user/billing.php?package=plus',
         ],
         'premium' => [
             'name'          => 'Premium',
@@ -71,7 +71,7 @@ return [
             'popular'       => true,
             'buyable'       => true,
             'cta_label'     => 'Choose Premium',
-            'cta_href'      => 'src/user module/billing.php?package=premium',
+            'cta_href'      => 'portal/user/billing.php?package=premium',
         ],
         'custom' => [
             'name'          => 'Custom',
@@ -92,7 +92,7 @@ return [
             'popular'       => false,
             'buyable'       => false,
             'cta_label'     => 'Book a call',
-            'cta_href'      => 'src/user module/billing.php?package=custom',
+            'cta_href'      => 'portal/user/billing.php?package=custom',
         ],
     ],
 

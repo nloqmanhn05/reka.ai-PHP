@@ -7,24 +7,23 @@
 
   var navItems = nav ? nav.querySelectorAll('[data-nav-item]') : [];
 
+  function setNavItemState(item, open) {
+    var trigger = item.querySelector('.nav-menu-trigger');
+    var content = item.querySelector('.nav-menu-content');
+    item.classList.toggle('is-open', open);
+    if (trigger) trigger.setAttribute('aria-expanded', String(open));
+    if (content) content.hidden = !open;
+  }
+
   function closeNavDropdowns(exceptItem) {
     navItems.forEach(function (item) {
-      if (item === exceptItem) return;
-      item.classList.remove('is-open');
-      var trigger = item.querySelector('.nav-menu-trigger');
-      var content = item.querySelector('.nav-menu-content');
-      if (trigger) trigger.setAttribute('aria-expanded', 'false');
-      if (content) content.hidden = true;
+      if (item !== exceptItem) setNavItemState(item, false);
     });
   }
 
   function setNavItemOpen(item, open) {
-    var trigger = item.querySelector('.nav-menu-trigger');
-    var content = item.querySelector('.nav-menu-content');
     if (open) closeNavDropdowns(item);
-    item.classList.toggle('is-open', open);
-    if (trigger) trigger.setAttribute('aria-expanded', String(open));
-    if (content) content.hidden = !open;
+    setNavItemState(item, open);
   }
 
   navItems.forEach(function (item) {
@@ -40,10 +39,7 @@
 
     item.addEventListener('mouseenter', function () {
       if (window.innerWidth <= 900) return;
-      if (closeTimer) {
-        clearTimeout(closeTimer);
-        closeTimer = null;
-      }
+      clearTimeout(closeTimer);
       setNavItemOpen(item, true);
     });
 
@@ -55,6 +51,7 @@
     });
   });
 
+  // Closing the menu also closes every nav dropdown.
   function toggleMenu(open) {
     document.body.classList.toggle('menu-open', open);
     if (!open) closeNavDropdowns(null);
@@ -64,28 +61,24 @@
     }
   }
 
+  function closeMenu() { toggleMenu(false); }
+
   if (burger) {
     burger.addEventListener('click', function () {
       toggleMenu(!document.body.classList.contains('menu-open'));
     });
   }
-  if (backdrop) backdrop.addEventListener('click', function () { toggleMenu(false); });
+  if (backdrop) backdrop.addEventListener('click', closeMenu);
   if (nav) {
     nav.querySelectorAll('a').forEach(function (link) {
-      link.addEventListener('click', function () {
-        closeNavDropdowns(null);
-        toggleMenu(false);
-      });
+      link.addEventListener('click', closeMenu);
     });
   }
   document.addEventListener('click', function (e) {
     if (nav && !nav.contains(e.target)) closeNavDropdowns(null);
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') {
-      closeNavDropdowns(null);
-      toggleMenu(false);
-    }
+    if (e.key === 'Escape') closeMenu();
   });
 
   function handleScroll() {
@@ -94,69 +87,53 @@
   window.addEventListener('scroll', handleScroll, { passive: true });
   handleScroll();
 
-  // 5. Shared Alert & Form helpers (#contact-form and #payment-form)
+  // Shared alert & form helpers (#contact-form and #payment-form)
   var formStatus = document.getElementById('form-status');
   var alertTimer = null;
 
-  function createAlertIcon(variant) {
-    var icon = document.createElement('i');
-    icon.className = 'bi ' + (variant === 'success' ? 'bi-check-circle' : 'bi-info-circle') + ' alert-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    return icon;
+  function createEl(tag, className, text) {
+    var el = document.createElement(tag);
+    el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
   }
 
   function hideFormAlert() {
     if (!formStatus) return;
-    if (alertTimer) {
-      clearTimeout(alertTimer);
-      alertTimer = null;
-    }
+    clearTimeout(alertTimer);
     formStatus.className = 'form-status';
   }
 
   function showFormAlert(variant, title, description) {
     if (!formStatus) return;
-    if (alertTimer) clearTimeout(alertTimer);
+    clearTimeout(alertTimer);
     formStatus.className = 'form-status is-visible is-' + variant;
     formStatus.textContent = '';
 
-    var titleEl = document.createElement('div');
-    titleEl.className = 'alert-title';
-    titleEl.textContent = title;
+    var icon = createEl('i', 'bi ' + (variant === 'success' ? 'bi-check-circle' : 'bi-info-circle') + ' alert-icon');
+    icon.setAttribute('aria-hidden', 'true');
 
-    var descEl = document.createElement('div');
-    descEl.className = 'alert-description';
-    descEl.textContent = description;
-
-    var closeBtn = document.createElement('button');
+    var closeBtn = createEl('button', 'alert-close', '×');
     closeBtn.type = 'button';
-    closeBtn.className = 'alert-close';
     closeBtn.setAttribute('aria-label', 'Dismiss notification');
-    closeBtn.textContent = '×';
     closeBtn.addEventListener('click', hideFormAlert);
 
-    formStatus.appendChild(createAlertIcon(variant));
-    formStatus.appendChild(titleEl);
-    formStatus.appendChild(descEl);
+    formStatus.appendChild(icon);
+    formStatus.appendChild(createEl('div', 'alert-title', title));
+    formStatus.appendChild(createEl('div', 'alert-description', description));
     formStatus.appendChild(closeBtn);
 
     alertTimer = setTimeout(hideFormAlert, 6000);
   }
 
-  function clearFieldError(input) {
+  // An empty error clears the field back to its support text.
+  function setFieldError(input, error) {
     var group = input.closest('.form-group');
     var msgEl = group && group.querySelector('.field-msg');
-    if (group) group.classList.remove('has-error');
-    if (msgEl) msgEl.textContent = msgEl.getAttribute('data-support') || '';
-    input.removeAttribute('aria-invalid');
-  }
-
-  function isValidEmail(email) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  }
-
-  function isValidPhone(phone) {
-    return /^[0-9+\-\s()]{8,25}$/.test(phone) && phone.replace(/\D/g, '').length >= 8;
+    if (group) group.classList.toggle('has-error', Boolean(error));
+    if (msgEl) msgEl.textContent = error || msgEl.getAttribute('data-support') || '';
+    if (error) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
   }
 
   function validateField(input) {
@@ -168,30 +145,25 @@
     var error = '';
     if (input.hasAttribute('required') && !val) {
       error = msgEl.getAttribute('data-error') || 'This field is required';
-    } else if (input.type === 'email' && val && !isValidEmail(val)) {
+    } else if (input.type === 'email' && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
       error = 'Enter a valid email address (e.g. name@company.my)';
-    } else if (input.type === 'tel' && val && !isValidPhone(val)) {
+    } else if (input.type === 'tel' && val && !(/^[0-9+\-\s()]{8,25}$/.test(val) && val.replace(/\D/g, '').length >= 8)) {
       error = 'Enter a valid phone number (e.g. +60 12-345 6789)';
     }
 
-    group.classList.toggle('has-error', Boolean(error));
-    msgEl.textContent = error || msgEl.getAttribute('data-support') || '';
-    if (error) input.setAttribute('aria-invalid', 'true');
-    else input.removeAttribute('aria-invalid');
+    setFieldError(input, error);
     return !error;
   }
 
   function bindAjaxForm(form, options) {
-    if (!form || !formStatus) return;
     var inputs = form.querySelectorAll('.form-input, .form-select');
 
     inputs.forEach(function (input) {
       input.addEventListener('blur', function () { validateField(input); });
-      input.addEventListener('input', function () {
-        if (input.closest('.form-group').classList.contains('has-error')) validateField(input);
-      });
-      input.addEventListener('change', function () {
-        if (input.closest('.form-group').classList.contains('has-error')) validateField(input);
+      ['input', 'change'].forEach(function (type) {
+        input.addEventListener(type, function () {
+          if (input.closest('.form-group').classList.contains('has-error')) validateField(input);
+        });
       });
     });
 
@@ -228,12 +200,8 @@
                 window.location.assign(result.redirect);
                 return;
               }
-              if (options.onSuccessReset) {
-                options.onSuccessReset();
-              } else {
-                form.reset();
-              }
-              inputs.forEach(clearFieldError);
+              options.onSuccessReset();
+              inputs.forEach(function (input) { setFieldError(input, ''); });
               showFormAlert('success', options.successTitle, result.message || options.defaultSuccess);
             } else {
               showFormAlert('error', 'Unable to submit', result.message || options.defaultError);
@@ -247,12 +215,33 @@
           });
       }
 
-      if (options.confirmBeforeSubmit) {
-        options.confirmBeforeSubmit(sendRequest);
-      } else {
-        sendRequest();
+      if (options.confirmBeforeSubmit) options.confirmBeforeSubmit(sendRequest);
+      else sendRequest();
+    });
+  }
+
+  // Trigger toggles the popover; outside click or Escape closes it. Returns setOpen(open).
+  function bindPopover(root, trigger, popover, beforeOpen) {
+    function setOpen(open) {
+      if (open && beforeOpen) beforeOpen();
+      popover.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+    }
+
+    trigger.addEventListener('click', function () { setOpen(popover.hidden); });
+
+    document.addEventListener('click', function (e) {
+      if (!popover.hidden && !root.contains(e.target)) setOpen(false);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !popover.hidden) {
+        setOpen(false);
+        trigger.focus();
       }
     });
+
+    return setOpen;
   }
 
   function initSelectPicker(selectPickerEl, onSelect) {
@@ -266,48 +255,21 @@
 
     if (!selectInput || !selectTrigger || !selectLabel || !selectPopover) return null;
 
-    function closeSelectPopover() {
-      selectPopover.hidden = true;
-      selectTrigger.setAttribute('aria-expanded', 'false');
-    }
-
-    function openSelectPopover() {
-      selectPopover.hidden = false;
-      selectTrigger.setAttribute('aria-expanded', 'true');
-    }
-
-    selectTrigger.addEventListener('click', function () {
-      if (selectPopover.hidden) openSelectPopover();
-      else closeSelectPopover();
-    });
+    var setOpen = bindPopover(selectPickerEl, selectTrigger, selectPopover);
 
     selectOptions.forEach(function (opt) {
       opt.addEventListener('click', function () {
         var val = opt.getAttribute('data-value') || '';
-        var displayLabel = opt.getAttribute('data-label') || val;
         selectInput.value = val;
-        selectLabel.textContent = displayLabel;
+        selectLabel.textContent = opt.getAttribute('data-label') || val;
         selectTrigger.setAttribute('data-empty', 'false');
         selectOptions.forEach(function (item) {
           item.classList.toggle('is-selected', item === opt);
         });
-        closeSelectPopover();
+        setOpen(false);
         validateField(selectInput);
         if (onSelect) onSelect(val);
       });
-    });
-
-    document.addEventListener('click', function (e) {
-      if (!selectPopover.hidden && !selectPickerEl.contains(e.target)) {
-        closeSelectPopover();
-      }
-    });
-
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !selectPopover.hidden) {
-        closeSelectPopover();
-        selectTrigger.focus();
-      }
     });
 
     return function resetSelectPicker() {
@@ -317,7 +279,7 @@
       selectOptions.forEach(function (item) {
         item.classList.remove('is-selected');
       });
-      closeSelectPopover();
+      setOpen(false);
     };
   }
 
@@ -344,10 +306,11 @@
       var selectedISO = '';
 
       if (calMonthSelect) {
+        var monthFormat = new Intl.DateTimeFormat('en-US', { month: 'short' });
         for (var mIdx = 0; mIdx < 12; mIdx++) {
           var mOpt = document.createElement('option');
           mOpt.value = String(mIdx);
-          mOpt.textContent = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(new Date(2026, mIdx, 1));
+          mOpt.textContent = monthFormat.format(new Date(2026, mIdx, 1));
           calMonthSelect.appendChild(mOpt);
         }
         calMonthSelect.addEventListener('change', function () {
@@ -374,12 +337,36 @@
         return y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
       }
 
-      function formatLongDate(y, m, d) {
-        return new Intl.DateTimeFormat('en-US', {
-          month: 'long',
-          day: 'numeric',
-          year: 'numeric'
-        }).format(new Date(y, m, d));
+      // Day offsets outside 1..daysInMonth roll into the previous/next month via Date().
+      function createDayButton(dayOffset, outside, todayISO) {
+        var date = new Date(viewYear, viewMonth, dayOffset);
+        var y = date.getFullYear();
+        var m = date.getMonth();
+        var d = date.getDate();
+        var iso = toISO(y, m, d);
+
+        var btn = createEl('button', 'calendar-day');
+        btn.type = 'button';
+        if (outside) btn.classList.add('is-outside');
+        btn.textContent = String(d);
+        if (iso === todayISO) btn.classList.add('is-today');
+        if (iso === selectedISO) btn.classList.add('is-selected');
+
+        btn.addEventListener('click', function () {
+          selectedISO = iso;
+          dateInput.value = iso;
+          dateLabel.textContent = new Intl.DateTimeFormat('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric'
+          }).format(date);
+          dateTrigger.setAttribute('data-empty', 'false');
+          viewYear = y;
+          viewMonth = m;
+          setDateOpen(false);
+          validateField(dateInput);
+        });
+        return btn;
       }
 
       function renderCalendar() {
@@ -389,65 +376,22 @@
         calGrid.textContent = '';
         var firstDay = new Date(viewYear, viewMonth, 1).getDay();
         var daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-        var prevMonthDays = new Date(viewYear, viewMonth, 0).getDate();
         var todayISO = toISO(today.getFullYear(), today.getMonth(), today.getDate());
 
         var totalCells = Math.ceil((firstDay + daysInMonth) / 7) * 7;
         for (var i = 0; i < totalCells; i++) {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'calendar-day';
-
-          var cellYear = viewYear;
-          var cellMonth = viewMonth;
-          var cellDay;
-
-          if (i < firstDay) {
-            cellDay = prevMonthDays - firstDay + i + 1;
-            cellMonth = viewMonth - 1;
-            if (cellMonth < 0) { cellMonth = 11; cellYear--; }
-            btn.classList.add('is-outside');
-          } else if (i >= firstDay + daysInMonth) {
-            cellDay = i - (firstDay + daysInMonth) + 1;
-            cellMonth = viewMonth + 1;
-            if (cellMonth > 11) { cellMonth = 0; cellYear++; }
-            btn.classList.add('is-outside');
-          } else {
-            cellDay = i - firstDay + 1;
-          }
-
-          var iso = toISO(cellYear, cellMonth, cellDay);
-          btn.textContent = String(cellDay);
-          if (iso === todayISO) btn.classList.add('is-today');
-          if (iso === selectedISO) btn.classList.add('is-selected');
-
-          (function (y, m, d, isoVal) {
-            btn.addEventListener('click', function () {
-              selectedISO = isoVal;
-              dateInput.value = isoVal;
-              dateLabel.textContent = formatLongDate(y, m, d);
-              dateTrigger.setAttribute('data-empty', 'false');
-              viewYear = y;
-              viewMonth = m;
-              closePopover();
-              validateField(dateInput);
-            });
-          })(cellYear, cellMonth, cellDay, iso);
-
-          calGrid.appendChild(btn);
+          calGrid.appendChild(createDayButton(i - firstDay + 1, i < firstDay || i >= firstDay + daysInMonth, todayISO));
         }
       }
 
-      function openPopover() {
+      function shiftMonth(delta) {
+        var target = new Date(viewYear, viewMonth + delta, 1);
+        viewYear = target.getFullYear();
+        viewMonth = target.getMonth();
         renderCalendar();
-        datePopover.hidden = false;
-        dateTrigger.setAttribute('aria-expanded', 'true');
       }
 
-      function closePopover() {
-        datePopover.hidden = true;
-        dateTrigger.setAttribute('aria-expanded', 'false');
-      }
+      var setDateOpen = bindPopover(datePickerEl, dateTrigger, datePopover, renderCalendar);
 
       resetDatePicker = function () {
         selectedISO = '';
@@ -456,38 +400,11 @@
         dateTrigger.setAttribute('data-empty', 'true');
         viewYear = today.getFullYear();
         viewMonth = today.getMonth();
-        closePopover();
+        setDateOpen(false);
       };
 
-      dateTrigger.addEventListener('click', function () {
-        if (datePopover.hidden) openPopover();
-        else closePopover();
-      });
-
-      calPrev.addEventListener('click', function () {
-        viewMonth--;
-        if (viewMonth < 0) { viewMonth = 11; viewYear--; }
-        renderCalendar();
-      });
-
-      calNext.addEventListener('click', function () {
-        viewMonth++;
-        if (viewMonth > 11) { viewMonth = 0; viewYear++; }
-        renderCalendar();
-      });
-
-      document.addEventListener('click', function (e) {
-        if (!datePopover.hidden && !datePickerEl.contains(e.target)) {
-          closePopover();
-        }
-      });
-
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && !datePopover.hidden) {
-          closePopover();
-          dateTrigger.focus();
-        }
-      });
+      calPrev.addEventListener('click', function () { shiftMonth(-1); });
+      calNext.addEventListener('click', function () { shiftMonth(1); });
     }
 
     bindAjaxForm(contactForm, {
@@ -503,11 +420,12 @@
     });
   }
 
-  // 6. Payment Checkout Form (#payment-form)
+  // Payment checkout form (#payment-form)
   var paymentForm = document.getElementById('payment-form');
   if (paymentForm && formStatus) {
     var packageSelect = document.getElementById('payment-package');
     var summaryEl = document.getElementById('payment-summary');
+    var methodInput = document.getElementById('payment-method');
     var packagesData = {};
     try {
       packagesData = JSON.parse(paymentForm.getAttribute('data-packages') || '{}');
@@ -515,56 +433,23 @@
       packagesData = {};
     }
 
-    var methodPickerEl = document.getElementById('payment-method-picker');
-    var resetPaymentMethodPicker = initSelectPicker(methodPickerEl);
-    var methodInput = document.getElementById('payment-method');
-    var methodTrigger = document.getElementById('payment-method-trigger');
-    var methodLabel = methodTrigger && methodTrigger.querySelector('.select-picker-label');
-    var methodMsg = document.getElementById('payment-method-msg');
-
-    function syncPaymentMethodState(isBuyable) {
-      if (!methodInput || !methodTrigger) return;
-      if (!isBuyable) {
-        if (resetPaymentMethodPicker) resetPaymentMethodPicker();
-        methodInput.removeAttribute('required');
-        clearFieldError(methodInput);
-        methodTrigger.disabled = true;
-        if (methodLabel) methodLabel.textContent = 'Not required for Custom';
-        if (methodMsg) methodMsg.textContent = methodMsg.getAttribute('data-disabled-msg') || 'Not required for Custom';
-      } else {
-        methodTrigger.disabled = false;
-        methodInput.setAttribute('required', '');
-        if (!methodInput.value && methodLabel) methodLabel.textContent = 'Select payment method...';
-        if (methodMsg && !methodInput.closest('.form-group').classList.contains('has-error')) {
-          methodMsg.textContent = methodMsg.getAttribute('data-support') || '';
-        }
-      }
-    }
-
     function updatePackageSummary(key) {
       var pkg = packagesData[key];
       if (!pkg || !summaryEl) return;
-      var nameEl = summaryEl.querySelector('[data-summary-name]');
-      var priceEl = summaryEl.querySelector('[data-summary-price]');
-      var billingEl = summaryEl.querySelector('[data-summary-billing]');
-      var monthlyEl = summaryEl.querySelector('[data-summary-monthly]');
-      var deliveryEl = summaryEl.querySelector('[data-summary-delivery]');
-      var descEl = summaryEl.querySelector('[data-summary-desc]');
-      var listEl = summaryEl.querySelector('[data-summary-features]');
-      var submitLabelEl = paymentForm.querySelector('[data-submit-label]');
+      function field(name) { return summaryEl.querySelector('[data-summary-' + name + ']'); }
+      var monthlyEl = field('monthly');
+      var deliveryEl = field('delivery');
+      var listEl = field('features');
 
-      if (nameEl) nameEl.textContent = pkg.name;
-      if (priceEl) priceEl.textContent = pkg.price;
-      if (billingEl) billingEl.textContent = pkg.billing;
+      [['name', 'name'], ['price', 'price'], ['billing', 'billing'], ['desc', 'description']].forEach(function (pair) {
+        var el = field(pair[0]);
+        if (el) el.textContent = pkg[pair[1]];
+      });
       if (monthlyEl) {
         monthlyEl.textContent = pkg.monthly || '';
         monthlyEl.hidden = !pkg.monthly;
       }
       if (deliveryEl) deliveryEl.textContent = pkg.delivery || '';
-      if (descEl) descEl.textContent = pkg.description;
-      if (submitLabelEl) {
-        submitLabelEl.textContent = pkg.buyable ? 'Place order · ' + pkg.price : 'Book call';
-      }
       if (listEl && Array.isArray(pkg.features)) {
         listEl.textContent = '';
         pkg.features.forEach(function (feat) {
@@ -573,13 +458,9 @@
           listEl.appendChild(li);
         });
       }
-      syncPaymentMethodState(Boolean(pkg.buyable));
     }
 
     initSelectPicker(document.getElementById('payment-package-picker'), updatePackageSummary);
-    if (packageSelect && packagesData[packageSelect.value]) {
-      syncPaymentMethodState(Boolean(packagesData[packageSelect.value].buyable));
-    }
 
     var confirmDialog = document.getElementById('payment-confirm-dialog');
     var dialogDesc = confirmDialog && confirmDialog.querySelector('[data-dialog-desc]');
@@ -588,7 +469,6 @@
     var pendingProceed = null;
 
     function closeConfirmDialog() {
-      if (!confirmDialog) return;
       confirmDialog.hidden = true;
       pendingProceed = null;
     }
@@ -625,24 +505,17 @@
             ? ' via ' + (methodInput && methodInput.value ? methodInput.value : 'selected payment method')
             : ' (payment scoped on discovery call)';
           dialogDesc.textContent =
-            'You are about to confirm ' +
-            pkg.name +
-            ' (' +
-            pkg.price_label +
-            ')' +
-            methodSummary +
+            'You are about to confirm ' + pkg.name + ' (' + pkg.price_label + ')' + methodSummary +
             '. Receipt and onboarding instructions will be sent to ' +
-            (emailInput ? emailInput.value.trim() : 'your email') +
-            '.';
+            (emailInput ? emailInput.value.trim() : 'your email') + '.';
         }
         pendingProceed = proceed;
         confirmDialog.hidden = false;
         dialogConfirm.focus();
       },
       onSuccessReset: function () {
-        var currentPkg = packageSelect ? packageSelect.value : 'starter';
+        var currentPkg = packageSelect && packageSelect.value;
         paymentForm.reset();
-        if (resetPaymentMethodPicker) resetPaymentMethodPicker();
         if (packageSelect) {
           packageSelect.value = currentPkg;
           updatePackageSummary(currentPkg);
@@ -651,50 +524,7 @@
     });
   }
 
-  // 7. Breadcrumb Ellipsis Dropdown
-  var breadcrumbMenus = document.querySelectorAll('[data-breadcrumb-menu]');
-  if (breadcrumbMenus.length) {
-    function closeBreadcrumbMenus(except) {
-      breadcrumbMenus.forEach(function (menu) {
-        if (menu === except) return;
-        var btn = menu.querySelector('.breadcrumb-ellipsis-btn');
-        var dropdown = menu.querySelector('.breadcrumb-dropdown');
-        if (btn) btn.setAttribute('aria-expanded', 'false');
-        if (dropdown) dropdown.hidden = true;
-      });
-    }
-
-    breadcrumbMenus.forEach(function (menu) {
-      var btn = menu.querySelector('.breadcrumb-ellipsis-btn');
-      var dropdown = menu.querySelector('.breadcrumb-dropdown');
-      if (!btn || !dropdown) return;
-
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        var nextOpen = dropdown.hidden;
-        closeBreadcrumbMenus(menu);
-        dropdown.hidden = !nextOpen;
-        btn.setAttribute('aria-expanded', String(nextOpen));
-      });
-    });
-
-    document.addEventListener('click', function (e) {
-      breadcrumbMenus.forEach(function (menu) {
-        if (!menu.contains(e.target)) {
-          var btn = menu.querySelector('.breadcrumb-ellipsis-btn');
-          var dropdown = menu.querySelector('.breadcrumb-dropdown');
-          if (btn) btn.setAttribute('aria-expanded', 'false');
-          if (dropdown) dropdown.hidden = true;
-        }
-      });
-    });
-
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeBreadcrumbMenus(null);
-    });
-  }
-
-  // 8. Copy Reference Button (#order-confirmation)
+  // Copy reference button (#order-confirmation)
   document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
     btn.addEventListener('click', function () {
       var targetId = btn.getAttribute('data-copy-target');
@@ -703,16 +533,17 @@
       if (!text || !navigator.clipboard) return;
       navigator.clipboard.writeText(text).then(function () {
         var labelEl = btn.querySelector('span');
-        var original = labelEl ? labelEl.textContent : 'Copy';
-        if (labelEl) labelEl.textContent = 'Copied';
+        if (!labelEl) return;
+        var original = labelEl.textContent;
+        labelEl.textContent = 'Copied';
         setTimeout(function () {
-          if (labelEl) labelEl.textContent = original;
+          labelEl.textContent = original;
         }, 2000);
       });
     });
   });
 
-  // 9. Hero Word Rotator
+  // Hero word rotator
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduceMotion) {
     document.querySelectorAll('[data-words]').forEach(function (rotator) {
@@ -723,14 +554,14 @@
       var wordEl = rotator.querySelector('em');
       if (words.length < 2 || !wordEl) return;
 
+      // Fix the width to the widest word so the layout doesn't jump while rotating.
       function lockRotatorWidth() {
         var current = wordEl.textContent;
         rotator.style.width = '';
         var maxWidth = 0;
         words.forEach(function (w) {
           wordEl.textContent = w;
-          var wWidth = wordEl.getBoundingClientRect().width;
-          if (wWidth > maxWidth) maxWidth = wWidth;
+          maxWidth = Math.max(maxWidth, wordEl.getBoundingClientRect().width);
         });
         wordEl.textContent = current;
         if (maxWidth > 0) rotator.style.width = Math.ceil(maxWidth) + 'px';

@@ -1,17 +1,7 @@
 <?php
-$pageTitle = 'reka.ai Customize Your Agents for Your Business';
-$pageDescription = 'reka.ai builds custom autonomous AI agents for Malaysian SMEs. Model-agnostic infrastructure with Claude, Gemini, and GPT.';
 $bodyClass = 'home';
 $isHome = true;
-$extraHead = <<<'HTML'
-  <meta property="og:title" content="reka.ai Customize Your Agents for Your Business" />
-  <meta property="og:description"
-    content="Custom AI agents built around how your business actually works. Zero vendor lock-in." />
-  <meta property="og:type" content="website" />
-  <meta name="twitter:card" content="summary_large_image" />
-HTML;
-
-require __DIR__ . '/includes/header.php';
+require 'includes/header.php';
 ?>
     <main>
       <!-- Section 1: Hero -->
@@ -30,20 +20,12 @@ require __DIR__ . '/includes/header.php';
         </div>
 
         <div class="stats">
-          <div class="stat">
-            <i class="bi bi-cpu stat-icon" aria-hidden="true"></i>
-            <span>Multi-Model AI Orchestration</span>
-          </div>
-
-          <div class="stat">
-            <i class="bi bi-arrow-down-square-fill stat-icon" aria-hidden="true"></i>
-            <span>Measurable Reduction in Manual Ops</span>
-          </div>
-
-          <div class="stat">
-            <i class="bi bi-people stat-icon" aria-hidden="true"></i>
-            <span>Engineered for Local Malaysian Operators</span>
-          </div>
+          <?php foreach (['bi-cpu' => 'Multi-Model AI Orchestration', 'bi-arrow-down-square-fill' => 'Measurable Reduction in Manual Ops', 'bi-people' => 'Engineered for Local Malaysian Operators'] as $icon => $label): ?>
+            <div class="stat">
+              <i class="bi <?= $icon ?> stat-icon" aria-hidden="true"></i>
+              <span><?= $label ?></span>
+            </div>
+          <?php endforeach; ?>
         </div>
       </section>
 
@@ -68,36 +50,19 @@ require __DIR__ . '/includes/header.php';
 
           <div class="beliefs-table-card card">
             <div class="beliefs-table-grid">
-              <!-- 01 -->
-              <div class="belief-col reveal">
-                <div class="belief-num">01</div>
-                <h3 class="belief-title">Build <em>digital literacy</em></h3>
-                <p class="belief-desc">
-                  We design agents that teach as they work, so people grow more confident and skilled with technology
-                  instead of feeling left behind by it.
-                </p>
-              </div>
-
-              <!-- 02 -->
-              <div class="belief-col reveal">
-                <div class="belief-num">02</div>
-                <h3 class="belief-title">Free people to <em>focus on what matters</em></h3>
-                <p class="belief-desc">
-                  Our agents take over repetitive, time-consuming tasks, so you and your team can spend your energy on
-                  the
-                  work that needs your judgment and creativity.
-                </p>
-              </div>
-
-              <!-- 03 -->
-              <div class="belief-col reveal">
-                <div class="belief-num">03</div>
-                <h3 class="belief-title">Make AI <em>accessible to all</em></h3>
-                <p class="belief-desc">
-                  Powerful tools shouldn’t be reserved for large companies. We build solutions that are simple to use,
-                  affordable to adopt, and open to everyone, whatever their technical background.
-                </p>
-              </div>
+              <?php foreach ([
+                ['01', 'Build <em>digital literacy</em>', 'We design agents that teach as they work, so people grow more confident and skilled with technology instead of feeling left behind by it.'],
+                ['02', 'Free people to <em>focus on what matters</em>', 'Our agents take over repetitive, time-consuming tasks, so you and your team can spend your energy on the work that needs your judgment and creativity.'],
+                ['03', 'Make AI <em>accessible to all</em>', 'Powerful tools shouldn’t be reserved for large companies. We build solutions that are simple to use, affordable to adopt, and open to everyone, whatever their technical background.'],
+              ] as [$num, $title, $desc]): ?>
+                <div class="belief-col reveal">
+                  <div class="belief-num"><?= $num ?></div>
+                  <h3 class="belief-title"><?= $title ?></h3>
+                  <p class="belief-desc">
+                    <?= $desc ?>
+                  </p>
+                </div>
+              <?php endforeach; ?>
             </div>
           </div>
 
@@ -156,22 +121,12 @@ require __DIR__ . '/includes/header.php';
                   </button>
                   <div id="contact-message-popover" class="select-popover" role="listbox" aria-label="Select a plan"
                     hidden>
-                    <button type="button" class="select-option" role="option" data-value="Custom Coding">
-                      <span>Custom Coding</span>
-                      <i class="bi bi-check2 select-option-check" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="select-option" role="option" data-value="SME Plan Agents">
-                      <span>SME Plan Agents</span>
-                      <i class="bi bi-check2 select-option-check" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="select-option" role="option" data-value="Starter AI Agent System">
-                      <span>Starter AI Agent System</span>
-                      <i class="bi bi-check2 select-option-check" aria-hidden="true"></i>
-                    </button>
-                    <button type="button" class="select-option" role="option" data-value="Custom Agent System">
-                      <span>Custom Agent System</span>
-                      <i class="bi bi-check2 select-option-check" aria-hidden="true"></i>
-                    </button>
+                    <?php foreach (['Custom Coding', 'SME Plan Agents', 'Starter AI Agent System', 'Custom Agent System'] as $option): ?>
+                      <button type="button" class="select-option" role="option" data-value="<?= $option ?>">
+                        <span><?= $option ?></span>
+                        <i class="bi bi-check2 select-option-check" aria-hidden="true"></i>
+                      </button>
+                    <?php endforeach; ?>
                   </div>
                 </div>
                 <span id="contact-message-msg" class="field-msg"

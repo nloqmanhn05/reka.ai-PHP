@@ -34,20 +34,16 @@
     var icon = item.querySelector('i.bi');
     if (icon) {
       Object.keys(outlineToFill).forEach(function (outCls) {
-        var fillCls = outlineToFill[outCls];
-        if (filled && icon.classList.contains(outCls)) {
-          icon.classList.remove(outCls);
-          icon.classList.add(fillCls);
-        } else if (!filled && icon.classList.contains(fillCls)) {
-          icon.classList.remove(fillCls);
-          icon.classList.add(outCls);
+        var from = filled ? outCls : outlineToFill[outCls];
+        var to = filled ? outlineToFill[outCls] : outCls;
+        if (icon.classList.contains(from)) {
+          icon.classList.remove(from);
+          icon.classList.add(to);
         }
       });
     }
     var svg = item.querySelector('.nav-icon-wrap svg');
-    if (svg) {
-      svg.setAttribute('fill', filled ? 'currentColor' : 'none');
-    }
+    if (svg) svg.setAttribute('fill', filled ? 'currentColor' : 'none');
   }
 
   function spawnRipple(item, clientX, clientY) {
@@ -59,14 +55,10 @@
     ripple.className = 'nav-ripple';
     ripple.style.width = size + 'px';
     ripple.style.height = size + 'px';
-    var x = (clientX ? clientX - rect.left : rect.width / 2) - size / 2;
-    var y = (clientY ? clientY - rect.top : rect.height / 2) - size / 2;
-    ripple.style.left = x + 'px';
-    ripple.style.top = y + 'px';
+    ripple.style.left = (clientX ? clientX - rect.left : rect.width / 2) - size / 2 + 'px';
+    ripple.style.top = (clientY ? clientY - rect.top : rect.height / 2) - size / 2 + 'px';
     target.appendChild(ripple);
-    setTimeout(function () {
-      if (ripple.parentNode) ripple.parentNode.removeChild(ripple);
-    }, 450);
+    setTimeout(function () { ripple.remove(); }, 450);
   }
 
   var navItems = document.querySelectorAll('.dash-nav-item');

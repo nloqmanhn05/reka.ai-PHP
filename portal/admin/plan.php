@@ -6,7 +6,7 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('admin');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 $planError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -32,34 +32,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tokensLabel = $isAgent ? number_format($tokenLimit) . ' tokens / month' : 'Project: No tokens';
 
             if ($planId > 0) {
-                $stmt = $pdo->prepare(
+                db_exec(
+                    $conn,
                     'UPDATE plans
                      SET name = ?, best_for = ?, description = ?, features_json = ?,
                          price = ?, billing = ?, monthly = ?,
                          tokens_label = ?, cta_label = ?, popular = ?, is_agent = ?, token_limit = ?
-                     WHERE id = ?'
+                     WHERE id = ?',
+                    [
+                        $name, $bestFor, $description, $featuresJson,
+                        $price, $billing, $monthly,
+                        $tokensLabel, $ctaLabel, $popular, $isAgent, $tokenLimit,
+                        $planId,
+                    ],
+                    'sssssssssiiii'
                 );
-                $stmt->execute([
-                    $name, $bestFor, $description, $featuresJson,
-                    $price, $billing, $monthly,
-                    $tokensLabel, $ctaLabel, $popular, $isAgent, $tokenLimit,
-                    $planId,
-                ]);
             } else {
                 $slug = strtolower(preg_replace('/[^a-z0-9]+/i', '-', $name) ?: 'plan');
                 $slug = trim($slug, '-') ?: 'plan';
                 $planKey = $slug . '-' . substr(bin2hex(random_bytes(2)), 0, 4);
-                $maxSort = (int) (($pdo->query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM plans')->fetch()['m'] ?? 0)) + 1;
+                $maxSort = (int) db_fetch_value($conn, 'SELECT COALESCE(MAX(sort_order), 0) FROM plans') + 1;
 
-                $stmt = $pdo->prepare(
+                db_exec(
+                    $conn,
                     'INSERT INTO plans (plan_key, name, price, billing, monthly, best_for, description, delivery, tokens_label, features_json, popular, buyable, cta_label, is_agent, token_limit, sort_order)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)'
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)',
+                    [
+                        $planKey, $name, $price, $billing, $monthly,
+                        $bestFor, $description, '2-3 weeks', $tokensLabel, $featuresJson,
+                        $popular, $ctaLabel, $isAgent, $tokenLimit, $maxSort,
+                    ],
+                    'ssssssssssisiii'
                 );
-                $stmt->execute([
-                    $planKey, $name, $price, $billing, $monthly,
-                    $bestFor, $description, '2-3 weeks', $tokensLabel, $featuresJson,
-                    $popular, $ctaLabel, $isAgent, $tokenLimit, $maxSort,
-                ]);
             }
         }
         header('Location: plan.php');
@@ -68,30 +72,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'delete_plan') {
         $planId = (int) ($_POST['plan_id'] ?? 0);
-        if ($planId > 0) {
-            try {
-                $stmt = $pdo->prepare('DELETE FROM plans WHERE id = ?');
-                $stmt->execute([$planId]);
-                header('Location: plan.php');
-                exit;
-            } catch (PDOException $e) {
-                $planError = 'This plan cannot be deleted because it is linked to existing orders or active agents.';
+        try {
+            if ($planId > 0) {
+                db_exec($conn, 'DELETE FROM plans WHERE id = ?', [$planId], 'i');
             }
-        } else {
             header('Location: plan.php');
             exit;
+        } catch (mysqli_sql_exception $e) {
+            // fall through and render the page so the error is visible
+            $planError = 'This plan cannot be deleted because it is linked to existing orders or active agents.';
         }
     }
 }
 
-$plans = array_values(get_db_plans($pdo));
+$plans = array_values(get_db_plans($conn));
 
-$user = [
-    'first_name' => $authUser['first_name'],
-    'full_name'  => $authUser['name'],
-    'initials'   => $authUser['initials'],
-    'role'       => 'Admin Workspace',
-];
+$nav = [['admindashboard.php', 'grid', 'Dashboard'], ['user.php', 'people', 'Users'], ['plan.php', 'tags', 'Plans'], ['inquiry.php', 'inbox', 'Inquiry'], ['padmin.php', 'person', 'Profile']];
 
 function ple(string $value): string
 {
@@ -104,10 +100,10 @@ function ple(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plans — Admin — reka.ai</title>
+  <title>Plans | Admin | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -130,35 +126,21 @@ function ple(string $value): string
         </div>
 
         <nav class="dash-nav">
-          <a href="admindashboard.php" class="dash-nav-item">
-            <i class="bi bi-grid" aria-hidden="true"></i>
-            <span class="dash-nav-label">Dashboard</span>
-          </a>
-          <a href="user.php" class="dash-nav-item">
-            <i class="bi bi-people" aria-hidden="true"></i>
-            <span class="dash-nav-label">Users</span>
-          </a>
-          <a href="plan.php" class="dash-nav-item is-active" aria-current="page">
-            <i class="bi bi-tags-fill" aria-hidden="true"></i>
-            <span class="dash-nav-label">Plans</span>
-          </a>
-          <a href="inquiry.php" class="dash-nav-item">
-            <i class="bi bi-inbox" aria-hidden="true"></i>
-            <span class="dash-nav-label">Inquiry</span>
-          </a>
-          <a href="padmin.php" class="dash-nav-item">
-            <i class="bi bi-person" aria-hidden="true"></i>
-            <span class="dash-nav-label">Profile</span>
-          </a>
+          <?php foreach ($nav as [$href, $icon, $label]): $on = $href === basename(__FILE__); ?>
+            <a href="<?= $href ?>" class="dash-nav-item<?= $on ? ' is-active' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>>
+              <i class="bi bi-<?= $icon . ($on ? '-fill' : '') ?>" aria-hidden="true"></i>
+              <span class="dash-nav-label"><?= $label ?></span>
+            </a>
+          <?php endforeach; ?>
         </nav>
       </div>
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" aria-hidden="true"><?= ple($user['initials']) ?></div>
+          <div class="dash-avatar" aria-hidden="true"><?= ple($authUser['initials']) ?></div>
           <div class="dash-user-info">
-            <div class="dash-user-name"><?= ple($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= ple($user['role']) ?></div>
+            <div class="dash-user-name"><?= ple($authUser['name']) ?></div>
+            <div class="dash-user-role">Admin Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -338,16 +320,16 @@ function ple(string $value): string
         <!-- Page 3: Confirmation -->
         <div class="plan-wizard-pane" data-plan-step="3" hidden>
           <dl class="plan-confirm-meta">
-            <div><dt>Plan</dt><dd id="conf-name">—</dd></div>
-            <div><dt>Best For</dt><dd id="conf-best">—</dd></div>
-            <div><dt>Pricing</dt><dd id="conf-pricing">—</dd></div>
-            <div><dt>Token Quota</dt><dd id="conf-tokens">—</dd></div>
-            <div><dt>Button Label</dt><dd id="conf-cta">—</dd></div>
+            <div><dt>Plan</dt><dd id="conf-name"></dd></div>
+            <div><dt>Best For</dt><dd id="conf-best"></dd></div>
+            <div><dt>Pricing</dt><dd id="conf-pricing"></dd></div>
+            <div><dt>Token Quota</dt><dd id="conf-tokens"></dd></div>
+            <div><dt>Button Label</dt><dd id="conf-cta"></dd></div>
           </dl>
 
           <div class="plan-confirm-block">
             <div class="profile-form-label">Description</div>
-            <p class="plan-confirm-desc" id="conf-desc">—</p>
+            <p class="plan-confirm-desc" id="conf-desc"></p>
           </div>
 
           <div class="plan-confirm-block">
@@ -383,19 +365,13 @@ function ple(string $value): string
     </div>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
-      var tbody = document.getElementById('plans-table-body');
-      var tableWrap = document.getElementById('plans-table-wrap');
-      var emptyBox = document.getElementById('plans-empty');
-
       var planDialog = document.getElementById('plan-dialog');
       var planTitle = document.getElementById('plan-dialog-title');
       var planSub = document.getElementById('plan-dialog-sub');
       var planForm = document.getElementById('plan-form');
-      var addBtn = document.getElementById('add-plan-btn');
-      var cancelBtn = document.getElementById('plan-cancel');
 
       var planIdIn = document.getElementById('plan-id');
       var nameIn = document.getElementById('plan-name');
@@ -409,10 +385,8 @@ function ple(string $value): string
       var ctaIn = document.getElementById('plan-cta');
       var popularIn = document.getElementById('plan-popular');
 
-      var next1Btn = document.getElementById('plan-next-1');
-      var back2Btn = document.getElementById('plan-back-2');
-      var next2Btn = document.getElementById('plan-next-2');
-      var back3Btn = document.getElementById('plan-back-3');
+      var deleteDialog = document.getElementById('delete-plan-dialog');
+      var deleteCancel = document.getElementById('delete-plan-cancel');
 
       var stepSubtitles = {
         1: 'Step 1 of 3 · Basic information & pricing',
@@ -424,17 +398,11 @@ function ple(string $value): string
         planForm.querySelectorAll('.plan-wizard-pane').forEach(function (pane) {
           pane.hidden = parseInt(pane.getAttribute('data-plan-step'), 10) !== step;
         });
-        planDialog.querySelectorAll('.plan-wizard-step').forEach(function (ind) {
-          var s = parseInt(ind.getAttribute('data-step-ind'), 10);
-          ind.classList.toggle('is-done', s < step);
-          ind.classList.toggle('is-current', s === step);
-        });
-        if (planSub) planSub.textContent = stepSubtitles[step] || '';
+        planSub.textContent = stepSubtitles[step] || '';
       }
 
       function validateStep(step) {
         var pane = planForm.querySelector('[data-plan-step="' + step + '"]');
-        if (!pane) return true;
         var fields = pane.querySelectorAll('input[required], textarea[required]');
         for (var i = 0; i < fields.length; i++) {
           if (!fields[i].checkValidity()) {
@@ -464,111 +432,67 @@ function ple(string $value): string
         });
       }
 
-      if (next1Btn) {
-        next1Btn.addEventListener('click', function () {
-          if (validateStep(1)) setWizardStep(2);
-        });
-      }
-      if (back2Btn) {
-        back2Btn.addEventListener('click', function () { setWizardStep(1); });
-      }
-      if (next2Btn) {
-        next2Btn.addEventListener('click', function () {
-          if (validateStep(2)) {
-            populateConfirmStep();
-            setWizardStep(3);
-          }
-        });
-      }
-      if (back3Btn) {
-        back3Btn.addEventListener('click', function () { setWizardStep(2); });
-      }
+      document.getElementById('plan-next-1').addEventListener('click', function () {
+        if (validateStep(1)) setWizardStep(2);
+      });
+      document.getElementById('plan-back-2').addEventListener('click', function () { setWizardStep(1); });
+      document.getElementById('plan-next-2').addEventListener('click', function () {
+        if (validateStep(2)) {
+          populateConfirmStep();
+          setWizardStep(3);
+        }
+      });
+      document.getElementById('plan-back-3').addEventListener('click', function () { setWizardStep(2); });
 
-      var deleteDialog = document.getElementById('delete-plan-dialog');
-      var deleteNameEl = document.getElementById('delete-plan-name');
-      var deleteIdIn = document.getElementById('delete-plan-id');
-      var deleteCancel = document.getElementById('delete-plan-cancel');
+      var rowFields = [[nameIn, 'data-name'], [bestIn, 'data-best'], [priceIn, 'data-price'], [monthlyIn, 'data-monthly'], [descIn, 'data-desc'], [featuresIn, 'data-features'], [ctaIn, 'data-cta']];
 
       function openPlanModal(row) {
         if (row) {
           planTitle.textContent = 'Edit plan';
-          if (planIdIn) planIdIn.value = row.getAttribute('data-id') || '';
-          nameIn.value = row.getAttribute('data-name') || '';
-          bestIn.value = row.getAttribute('data-best') || '';
-          priceIn.value = row.getAttribute('data-price') || '';
-          var bVal = row.getAttribute('data-billing') || 'setup';
-          billingIn.value = bVal === 'setup' ? 'setup' : 'one-time setup';
-          monthlyIn.value = row.getAttribute('data-monthly') || '';
+          planIdIn.value = row.getAttribute('data-id') || '';
+          rowFields.forEach(function (f) { f[0].value = row.getAttribute(f[1]) || ''; });
+          billingIn.value = (row.getAttribute('data-billing') || 'setup') === 'setup' ? 'setup' : 'one-time setup';
           tokenLimitIn.value = row.getAttribute('data-token-limit') || '0';
-          descIn.value = row.getAttribute('data-desc') || '';
-          featuresIn.value = row.getAttribute('data-features') || '';
-          ctaIn.value = row.getAttribute('data-cta') || '';
           popularIn.checked = row.getAttribute('data-popular') === '1';
         } else {
           planTitle.textContent = 'Add plan';
           planForm.reset();
-          if (planIdIn) planIdIn.value = '';
+          planIdIn.value = '';
           tokenLimitIn.value = '1000';
           ctaIn.value = 'Choose Plan';
-          popularIn.checked = false;
         }
         setWizardStep(1);
         planDialog.hidden = false;
         nameIn.focus();
       }
 
-      if (addBtn) {
-        addBtn.addEventListener('click', function () { openPlanModal(null); });
-      }
-      if (cancelBtn) {
-        cancelBtn.addEventListener('click', function () { planDialog.hidden = true; });
-      }
-      if (planDialog) {
-        planDialog.addEventListener('click', function (e) {
-          if (e.target === planDialog) planDialog.hidden = true;
-        });
-      }
+      document.getElementById('add-plan-btn').addEventListener('click', function () { openPlanModal(null); });
+      document.getElementById('plan-cancel').addEventListener('click', function () { planDialog.hidden = true; });
+      deleteCancel.addEventListener('click', function () { deleteDialog.hidden = true; });
 
-      if (tbody) {
-        tbody.addEventListener('click', function (e) {
-          var editBtn = e.target.closest('.js-edit-plan-btn');
-          var delBtn = e.target.closest('.js-delete-plan-btn');
-          if (editBtn) {
-            openPlanModal(editBtn.closest('.active-agent-row'));
-          } else if (delBtn) {
-            var row = delBtn.closest('.active-agent-row');
-            if (deleteIdIn && row) {
-              deleteIdIn.value = row.getAttribute('data-id') || '';
-            }
-            if (deleteNameEl && row) {
-              deleteNameEl.textContent = row.getAttribute('data-name') || 'this plan';
-            }
-            if (deleteDialog) {
-              deleteDialog.hidden = false;
-              if (deleteCancel) deleteCancel.focus();
-            }
-          }
-        });
-      }
+      document.getElementById('plans-table-body').addEventListener('click', function (e) {
+        var editBtn = e.target.closest('.js-edit-plan-btn');
+        var delBtn = e.target.closest('.js-delete-plan-btn');
+        if (editBtn) {
+          openPlanModal(editBtn.closest('.active-agent-row'));
+        } else if (delBtn) {
+          var row = delBtn.closest('.active-agent-row');
+          document.getElementById('delete-plan-id').value = row.getAttribute('data-id') || '';
+          document.getElementById('delete-plan-name').textContent = row.getAttribute('data-name') || 'this plan';
+          deleteDialog.hidden = false;
+          deleteCancel.focus();
+        }
+      });
 
-      if (deleteCancel) {
-        deleteCancel.addEventListener('click', function () {
-          deleteDialog.hidden = true;
+      [planDialog, deleteDialog].forEach(function (dialog) {
+        dialog.addEventListener('click', function (e) {
+          if (e.target === dialog) dialog.hidden = true;
         });
-      }
-      if (deleteDialog) {
-        deleteDialog.addEventListener('click', function (e) {
-          if (e.target === deleteDialog) {
-            deleteDialog.hidden = true;
-          }
-        });
-      }
+      });
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape') {
-          if (planDialog && !planDialog.hidden) planDialog.hidden = true;
-          if (deleteDialog && !deleteDialog.hidden) {
-            deleteDialog.hidden = true;
-          }
+          planDialog.hidden = true;
+          deleteDialog.hidden = true;
         }
       });
     })();

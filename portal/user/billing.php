@@ -6,17 +6,7 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('user');
-$pdo = get_db_connection();
-
-$catalog = require dirname(__DIR__, 2) . '/includes/packages.php';
-$dbPackages = get_db_plans($pdo);
-$packages = $dbPackages !== [] ? $dbPackages : $catalog['packages'];
-$paymentMethods = $catalog['payment_methods'];
-$paymentMethodIcons = $catalog['payment_method_icons'] ?? [];
-$timeline = $catalog['timeline'];
-$bank = $catalog['bank_details'];
-$terms = $catalog['terms'];
-$monthlyFeeNote = $catalog['monthly_fee_note'];
+$conn = get_db_connection();
 
 $user = [
     'first_name' => $authUser['first_name'],
@@ -27,25 +17,29 @@ $user = [
     'phone'      => $authUser['phone'],
 ];
 
+$catalog = require dirname(__DIR__, 2) . '/includes/packages.php';
+$dbPackages = get_db_plans($conn);
+$packages = $dbPackages !== [] ? $dbPackages : $catalog['packages'];
+$paymentMethodIcons = $catalog['payment_method_icons'] ?? [];
+$bank = $catalog['bank_details'];
+
 function pe(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
 
 $ref = strtoupper(trim((string) ($_GET['ref'] ?? '')));
-$hasPackage = isset($_GET['package']) && trim((string) $_GET['package']) !== '';
-
-$view = 'plans';
 if ($ref !== '') {
     $view = 'invoice';
-} elseif ($hasPackage) {
+} elseif (isset($_GET['package']) && trim((string) $_GET['package']) !== '') {
     $view = 'checkout';
+} else {
+    $view = 'plans';
 }
 
 // Checkout state
 $requestedPackage = strtolower(trim((string) ($_GET['package'] ?? 'starter')));
-$firstPkgKey = (string) array_key_first($packages);
-$selectedKey = array_key_exists($requestedPackage, $packages) ? $requestedPackage : $firstPkgKey;
+$selectedKey = array_key_exists($requestedPackage, $packages) ? $requestedPackage : (string) array_key_first($packages);
 $selectedPackage = $packages[$selectedKey];
 $isSelectedBuyable = !empty($selectedPackage['buyable']);
 
@@ -54,16 +48,13 @@ $order = null;
 $lookupError = false;
 if ($view === 'invoice' && preg_match('/^REKA-\d{8}-[A-F0-9]{6}$/', $ref) === 1) {
     try {
-        $stmt = $pdo->prepare(
+        $order = db_fetch_one(
+            $conn,
             'SELECT reference, package_key, package_name, price_label, payment_method, created_at
-             FROM payments WHERE reference = :reference AND user_id = :uid LIMIT 1'
+             FROM payments WHERE reference = ? AND user_id = ? LIMIT 1',
+            [$ref, (int) $authUser['id']],
+            'si'
         );
-        $stmt->execute([
-            ':reference' => $ref,
-            ':uid'       => (int) $authUser['id'],
-        ]);
-        $row = $stmt->fetch();
-        $order = $row === false ? null : $row;
     } catch (Throwable $e) {
         error_log($e->getMessage());
         $lookupError = true;
@@ -78,12 +69,12 @@ $isTransfer = $order !== null && $order['payment_method'] === 'Bank Transfer';
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Request Agent — reka.ai</title>
+  <title>Request Agent | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
   <script>document.documentElement.classList.add('js');</script>
-  <link rel="stylesheet" href="../../src/css/style.css?v=2.4" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/style.css?v=2.4" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -475,8 +466,8 @@ $isTransfer = $order !== null && $order['payment_method'] === 'Bank Transfer';
     </main>
   </div>
 
-  <script src="../../src/js/main.js?v=2.4" defer></script>
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/main.js?v=2.4" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
       var methodHidden = document.getElementById('payment-method');

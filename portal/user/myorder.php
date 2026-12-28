@@ -6,39 +6,31 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('user');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel_order') {
     $orderId = (int) ($_POST['order_id'] ?? 0);
     if ($orderId > 0) {
-        $stmt = $pdo->prepare("UPDATE payments SET status = 'cancelled' WHERE id = ? AND user_id = ?");
-        $stmt->execute([$orderId, (int) $authUser['id']]);
+        db_exec($conn, "UPDATE payments SET status = 'cancelled' WHERE id = ? AND user_id = ?", [$orderId, (int) $authUser['id']], 'ii');
     }
     header('Location: myorder.php');
     exit;
 }
 
-$user = [
-    'first_name' => $authUser['first_name'],
-    'full_name'  => $authUser['name'],
-    'initials'   => $authUser['initials'],
-    'role'       => 'Client Workspace',
-];
-
-$stmt = $pdo->prepare(
+$paymentRows = db_fetch_all(
+    $conn,
     "SELECT id, reference, order_no, agent_name, package_name, price_label, payment_method, status, eta, created_at
      FROM payments
      WHERE user_id = ? AND status NOT IN ('cancelled', 'delivered')
-     ORDER BY created_at DESC, id DESC"
+     ORDER BY created_at DESC, id DESC",
+    [(int) $authUser['id']],
+    'i'
 );
-$stmt->execute([(int) $authUser['id']]);
-$paymentRows = $stmt->fetchAll();
 
 $statusLabels = [
     'pending'     => 'Pending',
     'accepted'    => 'Order accepted',
     'in_progress' => 'In progress',
-    'delivered'   => 'Delivered',
 ];
 
 $activeOrders = [];
@@ -49,29 +41,27 @@ foreach ($paymentRows as $row) {
         ? (string) $row['order_no']
         : '#REKA-' . date('Y', strtotime((string) $row['created_at'])) . '-' . (1000 + (int) $row['id']);
     $statusKey = strtolower((string) ($row['status'] ?? 'pending'));
-    $statusLabel = $statusLabels[$statusKey] ?? ucfirst(str_replace('_', ' ', $statusKey));
-    $eta = (string) ($row['eta'] ?: 'TBD');
-    $agentName = (string) ($row['agent_name'] ?: ($row['package_name'] . ' Agent'));
 
     $activeOrders[] = [
         'id'             => (int) $row['id'],
-        'agent_name'     => $agentName,
+        'agent_name'     => (string) ($row['agent_name'] ?: ($row['package_name'] . ' Agent')),
         'order_no'       => $orderNo,
         'ref'            => (string) $row['reference'],
         'package'        => (string) $row['package_name'],
         'price'          => (string) $row['price_label'],
-        'delivery'       => $eta,
         'payment_method' => (string) $row['payment_method'],
-        'status'         => $statusLabel,
-        'eta'            => $eta,
+        'status'         => $statusLabels[$statusKey] ?? ucfirst(str_replace('_', ' ', $statusKey)),
+        'eta'            => (string) ($row['eta'] ?: 'TBD'),
     ];
 }
 
-$activityStmt = $pdo->prepare(
-    'SELECT message, created_at FROM order_activity WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 10'
+$activityRows = db_fetch_all(
+    $conn,
+    'SELECT message, created_at FROM order_activity WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 10',
+    [(int) $authUser['id']],
+    'i'
 );
-$activityStmt->execute([(int) $authUser['id']]);
-foreach ($activityStmt->fetchAll() as $act) {
+foreach ($activityRows as $act) {
     $recentActivity[] = [
         'text' => (string) $act['message'],
         'time' => date('d M Y, g:i A', strtotime((string) $act['created_at'])),
@@ -96,10 +86,10 @@ function me(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>My Orders — reka.ai</title>
+  <title>My Orders | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -147,10 +137,10 @@ function me(string $value): string
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" aria-hidden="true"><?= me($user['initials']) ?></div>
+          <div class="dash-avatar" aria-hidden="true"><?= me($authUser['initials']) ?></div>
           <div class="dash-user-info">
-            <div class="dash-user-name"><?= me($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= me($user['role']) ?></div>
+            <div class="dash-user-name"><?= me($authUser['name']) ?></div>
+            <div class="dash-user-role">Client Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -167,7 +157,7 @@ function me(string $value): string
         <span class="dash-total-agents">Total agents: <?= count($activeOrders) ?></span>
       </div>
 
-      <div class="dash-body">
+      <div class="dash-body" style="grid-template-columns: 1fr;">
         <!-- Primary column -->
         <div class="dash-primary">
           <section class="dash-section" id="my-orders" aria-labelledby="heading-active-orders">
@@ -189,7 +179,7 @@ function me(string $value): string
                         data-ref="<?= me($order['ref']) ?>"
                         data-package="<?= me($order['package']) ?>"
                         data-price="<?= me($order['price']) ?>"
-                        data-delivery="<?= me($order['delivery']) ?>"
+                        data-delivery="<?= me($order['eta']) ?>"
                         data-method="<?= me($order['payment_method']) ?>"
                         data-status="<?= me($order['status']) ?>">View details</button>
                     </div>
@@ -199,24 +189,6 @@ function me(string $value): string
             </div>
           </section>
         </div>
-
-        <!-- Secondary column -->
-        <aside class="dash-secondary" aria-label="Activity">
-          <section class="dash-section" aria-labelledby="heading-activity">
-            <div class="dash-section-head">
-              <h2 id="heading-activity" class="dash-section-title dash-section-title-quiet">Recent activity</h2>
-            </div>
-
-            <ol class="activity-list">
-              <?php foreach ($recentActivity as $act): ?>
-                <li class="activity-item">
-                  <p class="activity-text"><?= me($act['text']) ?></p>
-                  <p class="activity-time"><?= me($act['time']) ?></p>
-                </li>
-              <?php endforeach; ?>
-            </ol>
-          </section>
-        </aside>
       </div>
     </main>
   </div>
@@ -243,26 +215,18 @@ function me(string $value): string
               </button>
             </dd>
           </div>
-          <div>
-            <dt>Package</dt>
-            <dd id="inv-package">Starter</dd>
-          </div>
-          <div>
-            <dt>Price</dt>
-            <dd id="inv-price">RM 800 per project</dd>
-          </div>
-          <div>
-            <dt>Delivery</dt>
-            <dd id="inv-delivery">Scoped on a call</dd>
-          </div>
-          <div>
-            <dt>Payment method</dt>
-            <dd id="inv-method">FPX Online Banking</dd>
-          </div>
-          <div>
-            <dt>Status</dt>
-            <dd id="inv-status">Order request received</dd>
-          </div>
+          <?php foreach ([
+              ['Package', 'inv-package', 'Starter'],
+              ['Price', 'inv-price', 'RM 800 per project'],
+              ['Delivery', 'inv-delivery', 'Scoped on a call'],
+              ['Payment method', 'inv-method', 'FPX Online Banking'],
+              ['Status', 'inv-status', 'Order request received'],
+          ] as [$label, $id, $text]): ?>
+            <div>
+              <dt><?= $label ?></dt>
+              <dd id="<?= $id ?>"><?= $text ?></dd>
+            </div>
+          <?php endforeach; ?>
         </dl>
       </div>
     </div>
@@ -287,79 +251,43 @@ function me(string $value): string
     </div>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
-      var dialog = document.getElementById('terminate-dialog');
-      var nameEl = document.getElementById('terminate-agent-name');
-      var orderEl = document.getElementById('terminate-order-no');
-      var idInput = document.getElementById('cancel-order-id');
-      var cancelBtn = document.getElementById('terminate-cancel');
-
-      function closeDialog() {
-        if (!dialog) return;
-        dialog.hidden = true;
-      }
-
-      document.querySelectorAll('.js-terminate-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          if (idInput) idInput.value = btn.getAttribute('data-order-id') || '';
-          if (nameEl) nameEl.textContent = btn.getAttribute('data-agent-name') || 'this agent';
-          if (orderEl) orderEl.textContent = btn.getAttribute('data-order-no') || '';
-          if (dialog) {
+      // Opens `dialog` from each `selector` button after copying data-* attributes into the element ids in `fields`.
+      function bindDialog(dialog, closeBtn, selector, fields) {
+        function close() { dialog.hidden = true; }
+        document.querySelectorAll(selector).forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            fields.forEach(function (f) {
+              document.getElementById(f[0])[f[1]] = btn.getAttribute(f[2]) || f[3];
+            });
             dialog.hidden = false;
-            if (cancelBtn) cancelBtn.focus();
-          }
+            closeBtn.focus();
+          });
         });
-      });
-
-      if (cancelBtn) cancelBtn.addEventListener('click', closeDialog);
-      if (dialog) {
+        closeBtn.addEventListener('click', close);
         dialog.addEventListener('click', function (e) {
-          if (e.target === dialog) closeDialog();
+          if (e.target === dialog) close();
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') close();
         });
       }
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-          if (dialog && !dialog.hidden) closeDialog();
-          if (invDialog && !invDialog.hidden) closeInvoice();
-        }
-      });
 
-      var invDialog = document.getElementById('invoice-dialog');
-      var invClose = document.getElementById('invoice-close');
-      var invRef = document.getElementById('order-ref');
-      var invPkg = document.getElementById('inv-package');
-      var invPrice = document.getElementById('inv-price');
-      var invDelivery = document.getElementById('inv-delivery');
-      var invMethod = document.getElementById('inv-method');
-      var invStatus = document.getElementById('inv-status');
-
-      function closeInvoice() {
-        if (invDialog) invDialog.hidden = true;
-      }
-
-      document.querySelectorAll('.js-view-details-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          if (invRef) invRef.textContent = btn.getAttribute('data-ref') || '';
-          if (invPkg) invPkg.textContent = btn.getAttribute('data-package') || '';
-          if (invPrice) invPrice.textContent = btn.getAttribute('data-price') || '';
-          if (invDelivery) invDelivery.textContent = btn.getAttribute('data-delivery') || '';
-          if (invMethod) invMethod.textContent = btn.getAttribute('data-method') || '';
-          if (invStatus) invStatus.textContent = btn.getAttribute('data-status') || '';
-          if (invDialog) {
-            invDialog.hidden = false;
-            if (invClose) invClose.focus();
-          }
-        });
-      });
-
-      if (invClose) invClose.addEventListener('click', closeInvoice);
-      if (invDialog) {
-        invDialog.addEventListener('click', function (e) {
-          if (e.target === invDialog) closeInvoice();
-        });
-      }
+      bindDialog(document.getElementById('terminate-dialog'), document.getElementById('terminate-cancel'), '.js-terminate-btn', [
+        ['cancel-order-id', 'value', 'data-order-id', ''],
+        ['terminate-agent-name', 'textContent', 'data-agent-name', 'this agent'],
+        ['terminate-order-no', 'textContent', 'data-order-no', '']
+      ]);
+      bindDialog(document.getElementById('invoice-dialog'), document.getElementById('invoice-close'), '.js-view-details-btn', [
+        ['order-ref', 'textContent', 'data-ref', ''],
+        ['inv-package', 'textContent', 'data-package', ''],
+        ['inv-price', 'textContent', 'data-price', ''],
+        ['inv-delivery', 'textContent', 'data-delivery', ''],
+        ['inv-method', 'textContent', 'data-method', ''],
+        ['inv-status', 'textContent', 'data-status', '']
+      ]);
 
       document.querySelectorAll('[data-copy-target]').forEach(function (btn) {
         btn.addEventListener('click', function () {

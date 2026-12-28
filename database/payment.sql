@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   `status` VARCHAR(30) NOT NULL DEFAULT 'pending',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_payments_user_id` (`user_id`),
+  INDEX `idx_payments_created_at` (`created_at`)
   INDEX `idx_payments_package_key` (`package_key`),
   INDEX `idx_payments_created_at` (`created_at`),
   CONSTRAINT `fk_payments_user`

@@ -1,12 +1,11 @@
 <?php
-$pageTitle = 'Engineering Projects & Experience — reka.ai';
+$pageTitle = 'Engineering Projects & Experience | reka.ai';
 $pageDescription = 'Battle-tested experience and real-world systems engineered across fintech, operations, and community scale.';
 require __DIR__ . '/includes/header.php';
 ?>
         <main>
             <section class="section" id="experience">
                 <div class="container">
-                    <?php $breadcrumbs = [['label' => 'Experience']]; require __DIR__ . '/includes/breadcrumb.php'; ?>
 
                     <div class="section-header">
                         <h3 class="section-eyebrow"> Our Experience</h3>
@@ -36,50 +35,25 @@ require __DIR__ . '/includes/header.php';
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td>
-                                        <a href="https://yesorno1.vercel.app/" class="project-card" target="_blank"
-                                            rel="noopener noreferrer">
-                                            <div class="project-thumb">
-                                                <video src="assets/projects/yesorno.mp4" autoplay loop muted playsinline
-                                                    preload="metadata"></video>
-                                                <div class="project-overlay">
-                                                    <div class="project-title">Yes Or No</div>
-                                                    <div class="project-desc">A confession through coding</div>
+                                    <?php foreach ([
+                                        ['https://yesorno1.vercel.app/', 'yesorno', 'Yes Or No', 'A confession through coding'],
+                                        ['https://nloqmanhn05.github.io/flower/', 'flower', 'Flower', 'FLower Animation'],
+                                        ['https://github.com/nloqmanhn05/Fintech', 'fintech', 'Fintech', 'A smart POS system with integrating AI(Akira) that help you to managed your business.'],
+                                    ] as [$href, $video, $title, $desc]): ?>
+                                        <td>
+                                            <a href="<?= $href ?>" class="project-card" target="_blank"
+                                                rel="noopener noreferrer">
+                                                <div class="project-thumb">
+                                                    <video src="assets/projects/<?= $video ?>.mp4" autoplay loop muted playsinline
+                                                        preload="metadata"></video>
+                                                    <div class="project-overlay">
+                                                        <div class="project-title"><?= $title ?></div>
+                                                        <div class="project-desc"><?= $desc ?></div>
+                                                    </div>
                                                 </div>
-                                            </div>
-                                        </a>
-                                    </td>
-
-                                    <td>
-                                        <a href="https://nloqmanhn05.github.io/flower/" class="project-card"
-                                            target="_blank" rel="noopener noreferrer">
-                                            <div class="project-thumb">
-                                                <video src="assets/projects/flower.mp4" autoplay loop muted playsinline
-                                                    preload="metadata"></video>
-                                                <div class="project-overlay">
-                                                    <div class="project-title">Flower</div>
-                                                    <div class="project-desc">FLower Animation</div>
-                                                </div>
-                                            </div>
-                                        </a>
-                                    </td>
-
-                                    <td>
-                                        <a href="https://github.com/nloqmanhn05/Fintech" class="project-card"
-                                            target="_blank" rel="noopener noreferrer">
-                                            <div class="project-thumb">
-                                                <video src="assets/projects/fintech.mp4" autoplay loop muted playsinline
-                                                    preload="metadata"></video>
-                                                <div class="project-overlay">
-                                                    <div class="project-title">Fintech</div>
-                                                    <div class="project-desc">A smart POS system with integrating
-                                                        AI(Akira)
-                                                        that
-                                                        help you to managed your business.</div>
-                                                </div>
-                                            </div>
-                                        </a>
-                                    </td>
+                                            </a>
+                                        </td>
+                                    <?php endforeach; ?>
                                 </tr>
                             </tbody>
                         </table>

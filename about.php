@@ -1,12 +1,11 @@
 <?php
 $pageTitle = 'About Us';
-$pageDescription = 'About reka.ai — students-turned-builders applying AI to real business problems for Malaysian SMEs.';
+$pageDescription = 'About reka.ai: students-turned-builders applying AI to real business problems for Malaysian SMEs.';
 require __DIR__ . '/includes/header.php';
 ?>
     <main>
       <section class="section contact-team-section" id="about">
         <div class="container">
-          <?php $breadcrumbs = [['label' => 'About']]; require __DIR__ . '/includes/breadcrumb.php'; ?>
 
           <div class="section-header">
             <h3 class="section-eyebrow">About Us</h3>

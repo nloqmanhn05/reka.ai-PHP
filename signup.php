@@ -9,11 +9,11 @@ start_secure_session();
 $existingUser = current_user();
 if ($existingUser !== null) {
     if ($existingUser['role'] === 'admin' && strtolower($existingUser['email']) === ADMIN_ALLOWED_EMAIL) {
-        header('Location: src/admin module/admindashboard.php');
+        header('Location: portal/admin/admindashboard.php');
         exit;
     }
     if ($existingUser['role'] === 'user') {
-        header('Location: src/user module/dashboard.php');
+        header('Location: portal/user/dashboard.php');
         exit;
     }
 }
@@ -40,40 +40,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errorMessage = 'Passwords do not match. Please re-enter them.';
     } else {
         try {
-            $pdo = get_db_connection();
-            $check = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1');
-            $check->execute([$emailValue]);
-            if ($check->fetch()) {
+            $conn = get_db_connection();
+            $existing = db_fetch_one($conn, 'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [$emailValue], 's');
+            if ($existing !== null) {
                 $errorMessage = 'An account with this email already exists.';
             } else {
-                $countRow = $pdo->query('SELECT COALESCE(MAX(id), 0) AS max_id FROM users')->fetch();
-                $nextNum = 1001 + (int) ($countRow['max_id'] ?? 0);
-                $userCode = 'USR-' . $nextNum;
-                $hash = password_hash($password, PASSWORD_DEFAULT);
-
-                $insert = $pdo->prepare(
+                $userCode = 'USR-' . (1001 + (int) db_fetch_value($conn, 'SELECT COALESCE(MAX(id), 0) FROM users'));
+                db_exec(
+                    $conn,
                     'INSERT INTO users (user_code, name, email, password_hash, role, phone, company, status)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    [$userCode, $nameValue, strtolower($emailValue), password_hash($password, PASSWORD_DEFAULT), 'user', '', '', 'Active'],
+                    'ssssssss'
                 );
-                $insert->execute([
-                    $userCode,
-                    $nameValue,
-                    strtolower($emailValue),
-                    $hash,
-                    'user',
-                    '',
-                    '',
-                    'Active',
-                ]);
 
-                $newId = (int) $pdo->lastInsertId();
-                $fetchNew = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
-                $fetchNew->execute([$newId]);
-                $newUser = $fetchNew->fetch();
+                $newId = (int) mysqli_insert_id($conn);
+                $newUser = db_fetch_one($conn, 'SELECT * FROM users WHERE id = ? LIMIT 1', [$newId], 'i');
 
-                if ($newUser) {
+                if ($newUser !== null) {
                     login_user($newUser);
-                    header('Location: src/user module/dashboard.php');
+                    header('Location: portal/user/dashboard.php');
                     exit;
                 }
                 $errorMessage = 'Account created, please sign in.';
@@ -87,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <!DOCTYPE html><html lang="en" class="dark"><head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Create Account — Reka AI Portal</title>
+  <title>Create Account | Reka AI Portal</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
   <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
 globalThis.tailwind = globalThis.tailwind || {};
@@ -315,14 +301,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           var pw = document.getElementById('signup-password').value;
           var confirm = document.getElementById('signup-confirm').value;
 
-          if (!name || !email || !pw || !confirm) {
+          var msg = (!name || !email || !pw || !confirm) ? 'Please complete all required fields.'
+            : (pw !== confirm ? 'Passwords do not match. Please re-enter them.' : '');
+          if (msg) {
             e.preventDefault();
             feedback.hidden = false;
-            feedback.textContent = 'Please complete all required fields.';
-          } else if (pw !== confirm) {
-            e.preventDefault();
-            feedback.hidden = false;
-            feedback.textContent = 'Passwords do not match. Please re-enter them.';
+            feedback.textContent = msg;
           }
         });
       }

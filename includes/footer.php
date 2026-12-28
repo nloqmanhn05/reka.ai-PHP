@@ -1,7 +1,3 @@
-<?php
-$isHome = $isHome ?? false;
-$logoHref = $isHome ? '#top' : 'index.php';
-?>
     <!-- Footer -->
     <footer class="site-footer">
       <div class="footer-inner">
@@ -16,10 +12,9 @@ $logoHref = $isHome ? '#top' : 'index.php';
           <div class="footer-col">
             <h4 class="footer-col-title">Company</h4>
             <ul class="footer-list">
-              <li><a href="about.php" class="footer-link">About</a></li>
-              <li><a href="experience.php" class="footer-link">Experience</a></li>
-              <li><a href="princing.php" class="footer-link">Services</a></li>
-              <li><a href="contact.php" class="footer-link">Contact</a></li>
+              <?php foreach (['about.php' => 'About', 'experience.php' => 'Experience', 'princing.php' => 'Services', 'contact.php' => 'Contact'] as $href => $label): ?>
+                <li><a href="<?= $href ?>" class="footer-link"><?= $label ?></a></li>
+              <?php endforeach; ?>
             </ul>
           </div>
 
@@ -36,7 +31,7 @@ $logoHref = $isHome ? '#top' : 'index.php';
     </footer>
   </div>
 
-  <script src="src/js/main.js?v=2.4" defer></script>
+  <script src="assets/js/main.js?v=2.4" defer></script>
 </body>
 
 </html>

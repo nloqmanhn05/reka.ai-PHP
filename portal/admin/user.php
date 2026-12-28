@@ -6,16 +6,10 @@ require_once dirname(__DIR__, 2) . '/includes/db.php';
 require_once dirname(__DIR__, 2) . '/includes/auth.php';
 
 $authUser = require_role('admin');
-$pdo = get_db_connection();
+$conn = get_db_connection();
 
-$user = [
-    'first_name' => $authUser['first_name'],
-    'full_name'  => $authUser['name'],
-    'initials'   => $authUser['initials'],
-    'role'       => 'Admin Workspace',
-];
-
-$rows = $pdo->query(
+$rows = db_fetch_all(
+    $conn,
     "SELECT u.user_code, u.name, u.email, u.company, u.status, u.created_at,
             COALESCE(SUM(ua.api_used), 0) AS token_used,
             COALESCE(SUM(ua.api_limit), 0) AS token_limit
@@ -24,7 +18,7 @@ $rows = $pdo->query(
      WHERE u.role = 'user'
      GROUP BY u.id, u.user_code, u.name, u.email, u.company, u.status, u.created_at
      ORDER BY u.id ASC"
-)->fetchAll();
+);
 
 $registrations = [];
 foreach ($rows as $row) {
@@ -32,7 +26,7 @@ foreach ($rows as $row) {
         'id'            => (string) $row['user_code'],
         'name'          => (string) $row['name'],
         'email'         => (string) $row['email'],
-        'company'       => (string) ($row['company'] !== '' ? $row['company'] : '—'),
+        'company'       => (string) ($row['company'] !== '' ? $row['company'] : 'N/A'),
         'token_used'    => (int) $row['token_used'],
         'token_limit'   => (int) $row['token_limit'],
         'registered_at' => date('Y-m-d', strtotime((string) $row['created_at'])),
@@ -40,38 +34,27 @@ foreach ($rows as $row) {
     ];
 }
 
-$filtered = $registrations;
-
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="customer-registrations-' . date('Ymd') . '.csv"');
     $out = fopen('php://output', 'w');
     if ($out !== false) {
         fputcsv($out, ['ID', 'Customer Name', 'Email', 'Company', 'Token Usage', 'Registered Date', 'Status']);
-        foreach ($filtered as $row) {
+        foreach ($registrations as $row) {
             $tokenText = $row['token_limit'] > 0
                 ? number_format($row['token_used']) . ' / ' . number_format($row['token_limit'])
-                : '—';
-            fputcsv($out, [
-                $row['id'],
-                $row['name'],
-                $row['email'],
-                $row['company'],
-                $tokenText,
-                $row['registered_at'],
-                $row['status'],
-            ]);
+                : 'N/A';
+            fputcsv($out, [$row['id'], $row['name'], $row['email'], $row['company'], $tokenText, $row['registered_at'], $row['status']]);
         }
         fclose($out);
     }
     exit;
 }
 
-$totalCount    = count($filtered);
-$activeCount   = count(array_filter($filtered, static fn(array $r): bool => $r['status'] === 'Active'));
-$inactiveCount = count(array_filter($filtered, static fn(array $r): bool => $r['status'] === 'Inactive'));
+$totalCount = count($registrations);
+$statusCounts = array_count_values(array_column($registrations, 'status'));
 
-$csvHref = 'user.php?export=csv';
+$nav = [['admindashboard.php', 'grid', 'Dashboard'], ['user.php', 'people', 'Users'], ['plan.php', 'tags', 'Plans'], ['inquiry.php', 'inbox', 'Inquiry'], ['padmin.php', 'person', 'Profile']];
 
 function uae(string $value): string
 {
@@ -84,10 +67,10 @@ function uae(string $value): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Users — Admin — reka.ai</title>
+  <title>Users | Admin | reka.ai</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-  <link rel="stylesheet" href="../../src/css/dashboard.css?v=3.0" />
+  <link rel="stylesheet" href="../../assets/css/dashboard.css?v=3.0" />
 </head>
 
 <body>
@@ -110,35 +93,21 @@ function uae(string $value): string
         </div>
 
         <nav class="dash-nav">
-          <a href="admindashboard.php" class="dash-nav-item">
-            <i class="bi bi-grid" aria-hidden="true"></i>
-            <span class="dash-nav-label">Dashboard</span>
-          </a>
-          <a href="user.php" class="dash-nav-item is-active" aria-current="page">
-            <i class="bi bi-people-fill" aria-hidden="true"></i>
-            <span class="dash-nav-label">Users</span>
-          </a>
-          <a href="plan.php" class="dash-nav-item">
-            <i class="bi bi-tags" aria-hidden="true"></i>
-            <span class="dash-nav-label">Plans</span>
-          </a>
-          <a href="inquiry.php" class="dash-nav-item">
-            <i class="bi bi-inbox" aria-hidden="true"></i>
-            <span class="dash-nav-label">Inquiry</span>
-          </a>
-          <a href="padmin.php" class="dash-nav-item">
-            <i class="bi bi-person" aria-hidden="true"></i>
-            <span class="dash-nav-label">Profile</span>
-          </a>
+          <?php foreach ($nav as [$href, $icon, $label]): $on = $href === basename(__FILE__); ?>
+            <a href="<?= $href ?>" class="dash-nav-item<?= $on ? ' is-active' : '' ?>"<?= $on ? ' aria-current="page"' : '' ?>>
+              <i class="bi bi-<?= $icon . ($on ? '-fill' : '') ?>" aria-hidden="true"></i>
+              <span class="dash-nav-label"><?= $label ?></span>
+            </a>
+          <?php endforeach; ?>
         </nav>
       </div>
 
       <div class="dash-rail-footer">
         <div class="dash-user-row">
-          <div class="dash-avatar" aria-hidden="true"><?= uae($user['initials']) ?></div>
+          <div class="dash-avatar" aria-hidden="true"><?= uae($authUser['initials']) ?></div>
           <div class="dash-user-info">
-            <div class="dash-user-name"><?= uae($user['full_name']) ?></div>
-            <div class="dash-user-role"><?= uae($user['role']) ?></div>
+            <div class="dash-user-name"><?= uae($authUser['name']) ?></div>
+            <div class="dash-user-role">Admin Workspace</div>
           </div>
         </div>
         <a href="../../logout.php" class="dash-logout-btn" aria-label="Log out">
@@ -182,11 +151,9 @@ function uae(string $value): string
                 </tr>
               </thead>
               <tbody>
-                <?php foreach ($filtered as $row):
+                <?php foreach ($registrations as $row):
                     $hasTokens = $row['token_limit'] > 0;
                     $pct = $hasTokens ? min(100, (int) round(($row['token_used'] / $row['token_limit']) * 100)) : 0;
-                    $circumference = 100.53;
-                    $dashOffset = round($circumference * (1 - ($pct / 100)), 2);
                     ?>
                   <tr class="active-agent-row">
                     <td>
@@ -203,8 +170,8 @@ function uae(string $value): string
                             <svg viewBox="0 0 40 40">
                               <circle class="agent-donut-track" cx="20" cy="20" r="16" />
                               <circle class="agent-donut-fill" cx="20" cy="20" r="16"
-                                stroke-dasharray="<?= $circumference ?>"
-                                stroke-dashoffset="<?= $dashOffset ?>" />
+                                stroke-dasharray="100.53"
+                                stroke-dashoffset="<?= round(100.53 * (1 - ($pct / 100)), 2) ?>" />
                             </svg>
                             <span class="agent-donut-pct"><?= $pct ?>%</span>
                           </div>
@@ -214,7 +181,7 @@ function uae(string $value): string
                           </div>
                         </div>
                       <?php else: ?>
-                        <span class="agent-col-sub">—</span>
+                        <span class="agent-col-sub">N/A</span>
                       <?php endif; ?>
                     </td>
                     <td>
@@ -247,60 +214,43 @@ function uae(string $value): string
       </div>
 
       <dl class="payment-summary-meta" style="margin-top: 18px;">
-        <div>
-          <dt>Total Registrations</dt>
-          <dd><?= $totalCount ?></dd>
-        </div>
-        <div>
-          <dt>Active Accounts</dt>
-          <dd><?= $activeCount ?></dd>
-        </div>
-        <div>
-          <dt>Inactive Accounts</dt>
-          <dd><?= $inactiveCount ?></dd>
-        </div>
+        <?php foreach (['Total Registrations' => $totalCount, 'Active Accounts' => $statusCounts['Active'] ?? 0, 'Inactive Accounts' => $statusCounts['Inactive'] ?? 0] as $dt => $count): ?>
+          <div>
+            <dt><?= $dt ?></dt>
+            <dd><?= $count ?></dd>
+          </div>
+        <?php endforeach; ?>
       </dl>
 
       <div class="alert-dialog-footer">
         <button type="button" class="alert-dialog-cancel" id="report-close">Close</button>
         <button type="button" class="alert-dialog-cancel" id="report-print">Print / PDF</button>
-        <a href="<?= uae($csvHref) ?>" class="alert-dialog-action profile-dialog-save" style="display:inline-flex;align-items:center;">Download CSV</a>
+        <a href="user.php?export=csv" class="alert-dialog-action profile-dialog-save" style="display:inline-flex;align-items:center;">Download CSV</a>
       </div>
     </div>
   </div>
 
-  <script src="../../src/js/rail-state.js" defer></script>
+  <script src="../../assets/js/rail-state.js" defer></script>
   <script>
     (function () {
       var reportDialog = document.getElementById('report-dialog');
-      var openBtn = document.getElementById('open-report-btn');
       var closeBtn = document.getElementById('report-close');
-      var printBtn = document.getElementById('report-print');
+      function hide() { reportDialog.hidden = true; }
 
-      if (openBtn && reportDialog) {
-        openBtn.addEventListener('click', function () {
-          reportDialog.hidden = false;
-          if (closeBtn) closeBtn.focus();
-        });
-      }
-      if (closeBtn && reportDialog) {
-        closeBtn.addEventListener('click', function () { reportDialog.hidden = true; });
-      }
-      if (printBtn && reportDialog) {
-        printBtn.addEventListener('click', function () {
-          reportDialog.hidden = true;
-          window.print();
-        });
-      }
-      if (reportDialog) {
-        reportDialog.addEventListener('click', function (e) {
-          if (e.target === reportDialog) reportDialog.hidden = true;
-        });
-      }
+      document.getElementById('open-report-btn').addEventListener('click', function () {
+        reportDialog.hidden = false;
+        closeBtn.focus();
+      });
+      closeBtn.addEventListener('click', hide);
+      document.getElementById('report-print').addEventListener('click', function () {
+        hide();
+        window.print();
+      });
+      reportDialog.addEventListener('click', function (e) {
+        if (e.target === reportDialog) hide();
+      });
       document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && reportDialog && !reportDialog.hidden) {
-          reportDialog.hidden = true;
-        }
+        if (e.key === 'Escape') hide();
       });
     })();
   </script>

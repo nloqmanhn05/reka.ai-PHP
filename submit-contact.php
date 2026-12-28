@@ -1,72 +1,57 @@
 <?php
 header('Content-Type: application/json; charset=utf-8');
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    http_response_code(405);
-    echo json_encode(['ok' => false, 'message' => 'Method not allowed.']);
+function fail(int $status, string $message): void
+{
+    http_response_code($status);
+    echo json_encode(['ok' => false, 'message' => $message]);
     exit;
 }
 
-$name = trim($_POST['name'] ?? '');
-$email = trim($_POST['email'] ?? '');
-$company = trim($_POST['company'] ?? '');
-$plan = trim($_POST['message'] ?? '');
-$meetingDate = trim($_POST['meeting_date'] ?? '');
-$meetingTime = trim($_POST['meeting_time'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    fail(405, 'Method not allowed.');
+}
+
+[$name, $email, $company, $plan, $meetingDate, $meetingTime] = array_map(
+    static fn(string $key) => trim($_POST[$key] ?? ''),
+    ['name', 'email', 'company', 'message', 'meeting_date', 'meeting_time']
+);
 
 if ($name === '' || $email === '' || $plan === '' || $meetingDate === '' || $meetingTime === '') {
-    http_response_code(422);
-    echo json_encode(['ok' => false, 'message' => 'Please complete all required fields.']);
-    exit;
+    fail(422, 'Please complete all required fields.');
 }
-
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    http_response_code(422);
-    echo json_encode(['ok' => false, 'message' => 'Enter a valid email address (e.g. name@company.my).']);
-    exit;
+    fail(422, 'Enter a valid email address (e.g. name@company.my).');
 }
 
 require_once __DIR__ . '/includes/db.php';
 require_once __DIR__ . '/includes/auth.php';
 
 try {
-    $pdo = get_db_connection();
-    start_secure_session();
+    $conn = get_db_connection();
     $sessionUser = current_user();
-    $userId = null;
-    if ($sessionUser !== null && !empty($sessionUser['id'])) {
+    if (!empty($sessionUser['id'])) {
         $userId = (int) $sessionUser['id'];
     } else {
-        $uStmt = $pdo->prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1');
-        $uStmt->execute([$email]);
-        $foundUser = $uStmt->fetchColumn();
-        if ($foundUser !== false) {
-            $userId = (int) $foundUser;
-        }
+        $foundUser = db_fetch_value($conn, 'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1', [$email], 's');
+        $userId = $foundUser === null ? null : (int) $foundUser;
     }
 
-    $planKey = null;
-    $pStmt = $pdo->prepare('SELECT plan_key FROM plans WHERE LOWER(plan_key) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1');
-    $pStmt->execute([$plan, $plan]);
-    $foundPlan = $pStmt->fetchColumn();
-    if ($foundPlan !== false) {
-        $planKey = (string) $foundPlan;
-    }
-
-    $stmt = $pdo->prepare(
-        'INSERT INTO inquiries (user_id, name, email, company, plan_key, plan, meeting_date, meeting_time)
-         VALUES (:user_id, :name, :email, :company, :plan_key, :plan, :meeting_date, :meeting_time)'
+    $foundPlan = db_fetch_value(
+        $conn,
+        'SELECT plan_key FROM plans WHERE LOWER(plan_key) = LOWER(?) OR LOWER(name) = LOWER(?) LIMIT 1',
+        [$plan, $plan],
+        'ss'
     );
-    $stmt->execute([
-        ':user_id' => $userId,
-        ':name' => $name,
-        ':email' => $email,
-        ':company' => $company,
-        ':plan_key' => $planKey,
-        ':plan' => $plan,
-        ':meeting_date' => $meetingDate,
-        ':meeting_time' => $meetingTime,
-    ]);
+    $planKey = $foundPlan === null ? null : (string) $foundPlan;
+
+    db_exec(
+        $conn,
+        'INSERT INTO inquiries (user_id, name, email, company, plan_key, plan, meeting_date, meeting_time)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [$userId, $name, $email, $company, $planKey, $plan, $meetingDate, $meetingTime],
+        'isssssss'
+    );
 
     echo json_encode([
         'ok' => true,
@@ -74,9 +59,5 @@ try {
     ]);
 } catch (Throwable $e) {
     error_log($e->getMessage());
-    http_response_code(500);
-    echo json_encode([
-        'ok' => false,
-        'message' => 'Could not save your inquiry right now. Please try again later.',
-    ]);
+    fail(500, 'Could not save your inquiry right now. Please try again later.');
 }

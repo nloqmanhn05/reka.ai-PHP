@@ -20,15 +20,14 @@ function start_secure_session(): void
 
 function user_initials(string $name): string
 {
-    $parts = preg_split('/\s+/', trim($name)) ?: [];
-    $parts = array_values(array_filter($parts, static fn(string $p): bool => $p !== ''));
+    $parts = preg_split('/\s+/', trim($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
     if (count($parts) === 0) {
         return 'U';
     }
     if (count($parts) === 1) {
         return strtoupper(substr($parts[0], 0, 2));
     }
-    return strtoupper($parts[0][0] . $parts[count($parts) - 1][0]);
+    return strtoupper($parts[0][0] . end($parts)[0]);
 }
 
 function login_user(array $userRow): void
